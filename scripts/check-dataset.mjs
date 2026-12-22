@@ -23,7 +23,7 @@ function loadDotEnv() {
 }
 
 loadDotEnv();
-const db = getDb();
+const db = await getDb();
 const sk = studentKeySql();
 
 const [stats, batchesRes, maxOffers, branchRows, enrStats, nullCounts, dateCounts, offerTypes, confRows, rosterCount] =

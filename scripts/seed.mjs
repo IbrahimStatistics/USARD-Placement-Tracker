@@ -90,7 +90,7 @@ async function seedRosterCsv(db, rosterPath) {
 }
 
 loadDotEnv();
-const db = getDb();
+const db = await getDb();
 await migrate(db);
 
 const fileArg = getArg("--file") || "data/placements-master.xlsx";

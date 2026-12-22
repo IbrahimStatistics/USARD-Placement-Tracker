@@ -1,4 +1,11 @@
-import { createClient } from "@libsql/client";
+async function loadCreateClient(url) {
+  if (url.startsWith("libsql://") || url.startsWith("https://")) {
+    const mod = await import("@libsql/client/web");
+    return mod.createClient;
+  }
+  const mod = await import("@libsql/client");
+  return mod.createClient;
+}
 
 export const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS placements (
@@ -124,25 +131,26 @@ export function resetDbClient() {
   cachedKey = "";
 }
 
-export function getDb() {
+export async function getDb() {
   if (customClient) return customClient;
   const cfg = resolveDbConfig();
   const key = `${cfg.url}|${cfg.authToken || ""}`;
   if (cachedClient && cachedKey === key) return cachedClient;
+  const createClient = await loadCreateClient(cfg.url);
   cachedClient = createClient(cfg);
   cachedKey = key;
   return cachedClient;
 }
 
-export async function migrate(db = getDb()) {
+export async function migrate(db) {
+  const client = db || (await getDb());
   for (const sql of SCHEMA_STATEMENTS) {
-    await db.execute(sql);
+    await client.execute(sql);
   }
 }
 
 export async function ensureDb() {
-  const db = getDb();
-  return db;
+  return getDb();
 }
 
 export async function queryAll(db, sql, args = []) {

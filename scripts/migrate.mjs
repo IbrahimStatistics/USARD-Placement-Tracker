@@ -20,7 +20,7 @@ function loadDotEnv() {
 }
 
 loadDotEnv();
-const db = getDb();
+const db = await getDb();
 await migrate(db);
 console.log("Migration complete.");
 if (db.close) db.close();
