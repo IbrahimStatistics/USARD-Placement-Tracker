@@ -1,0 +1,56 @@
+const NAV_ITEMS = [
+  { name: "overview", label: "Overview", href: "/" },
+  { name: "students", label: "Students", href: "/students" },
+  { name: "companies", label: "Companies", href: "/companies" },
+  { name: "timeline", label: "Timeline", href: "/timeline" },
+  { name: "about", label: "About this data", href: "/about" },
+];
+
+const SUN_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+const MOON_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
+const PRINT_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`;
+
+export function themeIconMarkup(theme) {
+  return theme === "dark" ? SUN_ICON : MOON_ICON;
+}
+
+export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPrint }) {
+  const linksHtml = NAV_ITEMS.map((item) => {
+    const current = item.name === activeRoute ? ` aria-current="page"` : "";
+    return `<a class="nav-link" href="${item.href}"${current}>${item.label}</a>`;
+  }).join("");
+
+  const theme = getTheme();
+  slot.innerHTML = `
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="/">USARD Placement Tracker</a>
+        <nav class="header-nav" aria-label="Primary">${linksHtml}</nav>
+        <div class="header-controls">
+          <button type="button" class="btn btn-icon" data-action="theme" aria-label="Switch to ${theme === "dark" ? "light" : "dark"} theme" title="Toggle theme">${themeIconMarkup(theme)}</button>
+          <button type="button" class="btn btn-icon" data-action="print" aria-label="Print this page" title="Print">${PRINT_ICON}</button>
+        </div>
+      </div>
+    </header>
+  `;
+
+  const themeBtn = slot.querySelector('[data-action="theme"]');
+  const printBtn = slot.querySelector('[data-action="print"]');
+
+  function syncThemeButton() {
+    const t = getTheme();
+    themeBtn.innerHTML = themeIconMarkup(t);
+    themeBtn.setAttribute("aria-label", `Switch to ${t === "dark" ? "light" : "dark"} theme`);
+  }
+
+  themeBtn.addEventListener("click", () => {
+    onToggleTheme();
+    syncThemeButton();
+  });
+  printBtn.addEventListener("click", () => onPrint());
+  document.addEventListener("themechange", syncThemeButton);
+
+  return () => {
+    document.removeEventListener("themechange", syncThemeButton);
+  };
+}

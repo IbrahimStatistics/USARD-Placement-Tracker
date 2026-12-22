@@ -1,0 +1,106 @@
+const TOKEN_KEY = "usard-session-token";
+let memoryToken = null;
+let unauthorizedHandler = null;
+
+export class ApiError extends Error {
+  constructor(status, detail, data = null) {
+    super(detail || "Request failed");
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail || "Request failed";
+    this.data = data;
+  }
+}
+
+export function setToken(token) {
+  memoryToken = token || null;
+  try {
+    if (memoryToken) sessionStorage.setItem(TOKEN_KEY, memoryToken);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+export function getToken() {
+  if (memoryToken) return memoryToken;
+  try {
+    const saved = sessionStorage.getItem(TOKEN_KEY);
+    if (saved) {
+      memoryToken = saved;
+      return saved;
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+export function clearToken() {
+  setToken(null);
+}
+
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = typeof fn === "function" ? fn : null;
+}
+
+function buildUrl(path, params) {
+  const qs = new URLSearchParams();
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== "" && v !== false) {
+        qs.set(k, String(v));
+      }
+    }
+  }
+  const str = qs.toString();
+  return str ? `${path}?${str}` : path;
+}
+
+function buildHeaders(extra = {}, includeAuth = true) {
+  const headers = { ...extra };
+  const tok = includeAuth ? getToken() : null;
+  if (tok) headers.Authorization = `Bearer ${tok}`;
+  return headers;
+}
+
+async function handleFailure(res, isAuthScoped) {
+  let payload = null;
+  try { payload = await res.json(); } catch { payload = null; }
+  const detail = payload?.detail || `Request failed (${res.status})`;
+  if (res.status === 401 && isAuthScoped) {
+    clearToken();
+    if (unauthorizedHandler) unauthorizedHandler(detail);
+  }
+  throw new ApiError(res.status, detail, payload);
+}
+
+async function request(method, path, { params, body, formData, blob = false, signal } = {}) {
+  const url = buildUrl(path, params);
+  const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
+  const init = {
+    method,
+    headers: buildHeaders(headers, path.startsWith("/api/admin/") && path !== "/api/admin/login"),
+    signal,
+  };
+  if (formData) init.body = formData;
+  else if (body !== undefined) init.body = JSON.stringify(body);
+
+  let res;
+  try {
+    res = await fetch(url, init);
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    throw new ApiError(0, "Network error. Check your connection and try again.");
+  }
+
+  const isAuthScoped = path.startsWith("/api/admin/") && path !== "/api/admin/login";
+  if (!res.ok) await handleFailure(res, isAuthScoped);
+  if (res.status === 204) return null;
+  if (blob) return { blob: await res.blob(), disposition: res.headers.get("content-disposition") || "" };
+  return res.json();
+}
+
+export const getJson = (path, params, signal) => request("GET", path, { params, signal });
+export const getBlob = (path, params) => request("GET", path, { params, blob: true });
+export const postJson = (path, body) => request("POST", path, { body });
+export const patchJson = (path, body) => request("PATCH", path, { body });
+export const putJson = (path, body) => request("PUT", path, { body });
+export const del = (path, params) => request("DELETE", path, { params });
+export const postForm = (path, formData) => request("POST", path, { formData });

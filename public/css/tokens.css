@@ -1,0 +1,114 @@
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/manrope-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/manrope-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/manrope-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/manrope-700.woff2") format("woff2");
+}
+
+:root {
+  --font-sans: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: clamp(24px, 2.6vw, 30px);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-panel: 16px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+  --blur-panel: 16px;
+  --duration: 150ms;
+  --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+  --page-max: 1360px;
+  --table-font: 13px;
+  --table-font-lg: 14px;
+  --control-h: 44px;
+  --row-h: 48px;
+  --card-row-h: 92px;
+  --chart-bar-muted: rgba(91, 101, 114, 0.32);
+  --chart-donut-1: #0F766E;
+  --chart-donut-2: rgba(15, 118, 110, 0.65);
+  --chart-donut-3: rgba(15, 118, 110, 0.35);
+  --chart-grid: rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --page: #F4F6F8;
+  --wash-a: rgba(15, 118, 110, 0.055);
+  --wash-b: rgba(30, 41, 59, 0.035);
+  --panel: rgba(255, 255, 255, 0.60);
+  --panel-popover: rgba(251, 252, 253, 0.94);
+  --panel-solid: #FBFCFD;
+  --hairline: rgba(15, 23, 42, 0.09);
+  --hairline-strong: rgba(15, 23, 42, 0.18);
+  --text: #12161B;
+  --text-2: #46505C;
+  --text-3: #5B6572;
+  --accent: #0F766E;
+  --accent-ink: #FFFFFF;
+  --accent-text: #0F766E;
+  --accent-soft: rgba(15, 118, 110, 0.10);
+  --row-hover: rgba(15, 118, 110, 0.05);
+  --backdrop: rgba(18, 22, 27, 0.36);
+  --chart-bar-muted: rgba(91, 101, 114, 0.28);
+  --chart-grid: rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0D0F12;
+  --wash-a: rgba(15, 118, 110, 0.10);
+  --wash-b: rgba(148, 163, 184, 0.06);
+  --panel: rgba(255, 255, 255, 0.06);
+  --panel-popover: rgba(20, 23, 28, 0.95);
+  --panel-solid: #14171C;
+  --hairline: rgba(255, 255, 255, 0.10);
+  --hairline-strong: rgba(255, 255, 255, 0.20);
+  --text: #E9EBEE;
+  --text-2: #A9B0BA;
+  --text-3: #9AA1AB;
+  --accent: #0F766E;
+  --accent-ink: #FFFFFF;
+  --accent-text: #E9EBEE;
+  --accent-soft: rgba(15, 118, 110, 0.22);
+  --row-hover: rgba(255, 255, 255, 0.04);
+  --backdrop: rgba(0, 0, 0, 0.56);
+  --chart-bar-muted: rgba(169, 176, 186, 0.28);
+  --chart-grid: rgba(255, 255, 255, 0.09);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  [data-theme="light"] { --panel: rgba(255, 255, 255, 0.94); }
+  [data-theme="dark"] { --panel: rgba(20, 23, 28, 0.94); }
+}

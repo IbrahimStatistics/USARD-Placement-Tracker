@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found — USARD Placement Tracker</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("usard-theme");
+        var theme = saved === "light" || saved === "dark"
+          ? saved
+          : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
+</head>
+<body>
+  <main class="container page-main">
+    <section class="panel not-found-panel">
+      <h1 class="page-title">USARD Placement Tracker</h1>
+      <p class="muted">404 — That page does not exist.</p>
+      <p><a class="btn" href="/">Go to Overview</a></p>
+    </section>
+  </main>
+</body>
+</html>

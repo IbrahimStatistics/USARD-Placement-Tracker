@@ -1,0 +1,135 @@
+import { escapeHtml } from "../format.js";
+
+export function niceMax(rawMax) {
+  const n = Number(rawMax);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  const exp = Math.floor(Math.log10(n));
+  const frac = n / (10 ** exp);
+  let nice = 10;
+  if (frac <= 1) nice = 1;
+  else if (frac <= 2) nice = 2;
+  else if (frac <= 5) nice = 5;
+  return nice * (10 ** exp);
+}
+
+export function linearScale(value, domainMax, rangeMax) {
+  const d = Number(domainMax);
+  const r = Number(rangeMax);
+  const v = Number(value);
+  if (!Number.isFinite(d) || d <= 0 || !Number.isFinite(v) || !Number.isFinite(r)) return 0;
+  return Math.max(0, Math.min(r, (v / d) * r));
+}
+
+export function emptyChartSvg(message = "No data for this selection") {
+  return `<div class="empty-box"><p class="muted">${escapeHtml(message)}</p></div>`;
+}
+
+export function horizontalBarsSvg({ rows, labelKey, valueKey, secondaryFn = null, mutedPredicate = null, ariaLabel }) {
+  if (!Array.isArray(rows) || rows.length === 0) return emptyChartSvg();
+  const maxVal = niceMax(Math.max(...rows.map((r) => Number(r[valueKey] || 0))));
+  const width = 460;
+  const rowH = 44;
+  const padTop = 8;
+  const padBot = 10;
+  const height = padTop + rows.length * rowH + padBot;
+  const barMaxW = width - 8;
+
+  const items = rows.map((r, i) => {
+    const y = padTop + i * rowH;
+    const rawLabel = r[labelKey] === null || r[labelKey] === undefined || r[labelKey] === "" ? "Not stated" : String(r[labelKey]);
+    const val = Number(r[valueKey] || 0);
+    const w = val > 0 ? Math.max(2, linearScale(val, maxVal, barMaxW)) : 0;
+    const cls = mutedPredicate && mutedPredicate(r) ? "chart-bar-muted" : "chart-bar-accent";
+    const rightText = secondaryFn ? secondaryFn(r) : String(val);
+    const trunc = rawLabel.length > 38 ? `${rawLabel.slice(0, 37)}…` : rawLabel;
+    return `<g>
+      <text class="chart-axis-text" x="4" y="${y + 14}">${escapeHtml(trunc)}</text>
+      <text class="chart-value-text" x="${width - 4}" y="${y + 14}" text-anchor="end">${escapeHtml(rightText)}</text>
+      <rect x="4" y="${y + 21}" width="${barMaxW}" height="12" rx="6" fill="var(--hairline)"/>
+      ${w > 0 ? `<rect class="${cls}" x="4" y="${y + 21}" width="${w.toFixed(1)}" height="12" rx="6"/>` : ""}
+    </g>`;
+  }).join("");
+
+  return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(ariaLabel)}">${items}</svg>`;
+}
+
+export function lineChartSvg({ rows, periodKey, valueKey, ariaLabel }) {
+  if (!Array.isArray(rows) || rows.length === 0) return emptyChartSvg();
+  const width = 640;
+  const height = 220;
+  const padL = 38;
+  const padR = 16;
+  const padT = 18;
+  const padB = 34;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const maxVal = niceMax(Math.max(...rows.map((r) => Number(r[valueKey] || 0))));
+
+  const ticks = [0, 0.5, 1].map((t) => {
+    const val = Math.round(maxVal * t);
+    const y = padT + plotH - t * plotH;
+    return `<g>
+      <line class="chart-grid-line" x1="${padL}" y1="${y.toFixed(1)}" x2="${width - padR}" y2="${y.toFixed(1)}"/>
+      <text class="chart-axis-text" x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${val}</text>
+    </g>`;
+  }).join("");
+
+  const pts = rows.map((r, i) => {
+    const x = rows.length === 1 ? padL + plotW / 2 : padL + (i / (rows.length - 1)) * plotW;
+    const y = padT + plotH - linearScale(r[valueKey], maxVal, plotH);
+    return { x, y, period: String(r[periodKey]), value: Number(r[valueKey] || 0) };
+  });
+
+  const pathD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const dots = pts.map((p) => `<circle class="chart-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5"><title>${escapeHtml(p.period)}: ${p.value}</title></circle>`).join("");
+
+  const step = Math.max(1, Math.ceil(pts.length / 6));
+  const xLabels = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p) => {
+    const parts = p.period.split("-");
+    const lbl = parts.length === 2 ? `${parts[1]}-${parts[0].slice(2)}` : p.period;
+    return `<text class="chart-axis-text" x="${p.x.toFixed(1)}" y="${height - 10}" text-anchor="middle">${escapeHtml(lbl)}</text>`;
+  }).join("");
+
+  return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(ariaLabel)}">
+    ${ticks}
+    ${pts.length > 1 ? `<path class="chart-line" d="${pathD}"/>` : ""}
+    ${dots}
+    ${xLabels}
+  </svg>`;
+}
+
+export function donutChartSvg({ rows, labelKey, valueKey, ariaLabel }) {
+  if (!Array.isArray(rows) || rows.length === 0) return emptyChartSvg();
+  const total = rows.reduce((acc, r) => acc + Number(r[valueKey] || 0), 0);
+  if (total <= 0) return emptyChartSvg();
+  if (rows.length > 5) {
+    return horizontalBarsSvg({ rows, labelKey, valueKey, ariaLabel });
+  }
+  const cx = 100;
+  const cy = 100;
+  const r = 68;
+  const strokeW = 24;
+  const circ = 2 * Math.PI * r;
+  const colors = ["var(--chart-donut-1)", "var(--chart-donut-2)", "var(--chart-donut-3)", "var(--chart-bar-muted)", "var(--hairline-strong)"];
+  let offset = 0;
+
+  const slices = rows.map((row, idx) => {
+    const val = Number(row[valueKey] || 0);
+    const frac = val / total;
+    const len = frac * circ;
+    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors[idx] || colors[4]}" stroke-width="${strokeW}" stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`;
+    offset += len;
+    return seg;
+  }).join("");
+
+  const legend = rows.map((row, idx) => {
+    const lbl = row[labelKey] || "Unspecified";
+    const val = Number(row[valueKey] || 0);
+    return `<span class="chart-legend-item"><span class="chart-swatch" style="background:${colors[idx] || colors[4]}"></span>${escapeHtml(lbl)}: <strong class="num">${val}</strong></span>`;
+  }).join("");
+
+  return `<svg class="chart-svg" viewBox="0 0 200 200" style="max-width:200px;margin:0 auto" role="img" aria-label="${escapeHtml(ariaLabel)}">
+    ${slices}
+    <text class="chart-value-text" x="${cx}" y="${cy + 5}" text-anchor="middle" style="font-size:18px;font-weight:700">${total}</text>
+  </svg><div class="chart-legend" style="justify-content:center">${legend}</div>`;
+}
