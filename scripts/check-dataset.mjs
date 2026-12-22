@@ -42,7 +42,7 @@ const [stats, batchesRes, maxOffers, branchRows, enrStats, nullCounts, dateCount
     queryOne(
       db,
       `SELECT
-         SUM(CASE WHEN compensation_raw IS NULL OR trim(compensation_raw) = '' THEN 1 ELSE 0 END) AS no_comp,
+         SUM(CASE WHEN comp_min_lpa IS NULL THEN 1 ELSE 0 END) AS no_comp,
          SUM(CASE WHEN compensation_source IS NULL OR trim(compensation_source) = '' THEN 1 ELSE 0 END) AS no_src,
          SUM(CASE WHEN role IS NULL OR trim(role) = '' THEN 1 ELSE 0 END) AS no_role
        FROM placements`
