@@ -877,3 +877,53 @@
     top: 5px;
   }
 }
+
+.official-block {
+  margin-top: var(--space-6);
+}
+
+.company-tile--official {
+  border-style: dashed;
+  border-color: var(--hairline-strong);
+}
+
+.badge--official {
+  border: 1px solid var(--hairline-strong);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: var(--text-xs);
+}
+
+.official-table-wrap {
+  overflow-x: auto;
+  margin-top: var(--space-3);
+}
+
+.official-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.official-table th,
+.official-table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.official-table th {
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.official-table a {
+  color: var(--accent-text);
+}
+
+.official-missing {
+  color: var(--text-3);
+  font-style: italic;
+}

@@ -9,6 +9,7 @@ import { renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
 import { beginProgress, fadeIn, fadeOut, finishProgress, resetProgress } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
+import { OFFICIAL_2025_26 } from "../official-report.js";
 
 const SORT_ITEMS = [
   { value: "offers_count", label: "Offers" },
@@ -30,6 +31,8 @@ export function renderCompanies(root) {
   let activeDialog = null;
   let deepLinkHandled = false;
   let hasLoadedOnce = false;
+  const official = OFFICIAL_2025_26;
+  let lastData = null;
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
@@ -184,12 +187,85 @@ export function renderCompanies(root) {
     return `${visible}${extra}`;
   }
 
+  function officialOnlyItems() {
+    if (!official || !Array.isArray(official.companies)) return [];
+    if (state.batch && state.batch !== official.batch) return [];
+    const known = new Set((meta.companies || []).map((c) => String(c).trim().toLowerCase()));
+    const q = (state.q || "").trim().toLowerCase();
+    return official.companies
+      .filter((entry) => {
+        const trackerName = (entry.tracker_company || "").trim().toLowerCase();
+        const own = String(entry.company).trim().toLowerCase();
+        if (trackerName && known.has(trackerName)) return false;
+        if (!trackerName && known.has(own)) return false;
+        if (q && !own.includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => b.students - a.students);
+  }
+
+  function officialTileHtml(entry) {
+    const label = entry.students === 1 ? "student" : "students";
+    return `<article class="company-tile company-tile--official" role="button" tabindex="0" aria-haspopup="dialog" data-official-company="${escapeHtml(entry.company)}">
+        <h2 class="company-tile-title" title="${escapeHtml(entry.company)}">${escapeHtml(entry.company)}</h2>
+        <div class="company-tile-counts">
+          <div class="company-tile-offers"><span class="company-tile-num num">${entry.students}</span><span class="muted" style="font-size:var(--text-sm)">${label}</span></div>
+          <div class="text-2 num" style="font-size:var(--text-sm)">${escapeHtml(entry.package)}</div>
+        </div>
+        <div class="chip-list"><span class="badge badge--official">Official only</span></div>
+        <div class="company-tile-foot muted">Students not published</div>
+      </article>`;
+  }
+
+  function officialBlockHtml() {
+    const items = officialOnlyItems();
+    if (items.length === 0) return "";
+    return `<section class="official-block" aria-label="Official figures without student records">
+        <div class="panel-head"><h2 class="section-title">Official figures, no student list</h2><span class="muted" style="font-size:var(--text-sm)">${escapeHtml(official.session)} T&amp;P report</span></div>
+        <p class="caveat-line">${escapeHtml(official.note)}</p>
+        <div class="company-tiles-grid">${items.map(officialTileHtml).join("")}</div>
+      </section>`;
+  }
+
+  function openOfficialDialog(companyName, triggerEl = null) {
+    if (activeDialog) activeDialog.close();
+    const entry = (official?.companies || []).find((e) => e.company === companyName);
+    if (!entry) return;
+    const label = entry.students === 1 ? "student" : "students";
+    const body = document.createElement("div");
+    body.innerHTML = `<div class="official-dialog">
+        <p class="num" style="font-size:var(--text-lg)">${entry.students} ${label} &middot; ${escapeHtml(entry.package)}</p>
+        <p class="text-2" style="margin-top:var(--space-3)">The Training &amp; Placement Cell has not published which students these are, so there is no student list for this company. The figures above are from its official ${escapeHtml(official.session)} report.</p>
+        <p style="margin-top:var(--space-3)"><a class="btn btn-sm" href="${escapeHtml(official.source)}" target="_blank" rel="noopener">Read the report</a></p>
+      </div>`;
+    activeDialog = openDialog({
+      title: entry.company,
+      contentEl: body,
+      triggerEl,
+      onClose: () => { activeDialog = null; },
+    });
+  }
+
+  function wireOfficialTiles(scopeEl) {
+    for (const tile of scopeEl.querySelectorAll("[data-official-company]")) {
+      const name = tile.getAttribute("data-official-company");
+      const open = () => openOfficialDialog(name, tile);
+      tile.addEventListener("click", open);
+      tile.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
+      });
+    }
+  }
+
   function renderTiles(data) {
     const resEl = root.querySelector("#co-results");
+    lastData = data;
     lastItems = data.items || [];
     if (lastItems.length === 0) {
-      resEl.innerHTML = emptyStateHtml({ title: "Nothing matches", message: "No companies match your filters." });
+      const extra = officialBlockHtml();
+      resEl.innerHTML = extra || emptyStateHtml({ title: "Nothing matches", message: "No companies match your filters." });
       root.querySelector("#co-pages").innerHTML = "";
+      wireOfficialTiles(resEl);
       return;
     }
 
@@ -209,7 +285,8 @@ export function renderCompanies(root) {
       </article>`;
     }).join("");
 
-    resEl.innerHTML = `<div class="company-tiles-grid">${tiles}</div>`;
+    resEl.innerHTML = `<div class="company-tiles-grid">${tiles}</div>${officialBlockHtml()}`;
+    wireOfficialTiles(resEl);
 
     for (const tile of resEl.querySelectorAll("[data-select-company]")) {
       const open = () => openCompanyDialog(tile.getAttribute("data-select-company"), tile);
@@ -286,7 +363,7 @@ export function renderCompanies(root) {
   renderSortBar();
   loadList();
   loadMatrix();
-  getJson("/api/meta").then((m) => { meta = m; renderFilterControls(); }).catch(() => { /* ignore */ });
+  getJson("/api/meta").then((m) => { meta = m; renderFilterControls(); if (lastData) renderTiles(lastData); }).catch(() => { /* ignore */ });
 
   return () => {
     resetProgress();

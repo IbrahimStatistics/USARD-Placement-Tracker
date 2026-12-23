@@ -7,6 +7,7 @@ import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixT
 import { errorStateHtml } from "../components/empty.js";
 import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, kpiItemHtml, resetProgress } from "../components/motion.js";
 import { renderAllCharts } from "../charts/charts.js";
+import { OFFICIAL_2025_26 } from "../official-report.js";
 
 export function renderOverview(root) {
   const defaults = { batch: CURRENT_BATCH, sort: "post_date", dir: "desc", limit: 25 };
@@ -15,6 +16,7 @@ export function renderOverview(root) {
   let rankingMode = "10";
   let rankingView = "list";
   let latestMeta = { batches: [], branches: [] };
+  const official = OFFICIAL_2025_26;
   let latestBatchCount = null;
   let filterCleanup = null;
   let aborted = false;
@@ -42,6 +44,7 @@ export function renderOverview(root) {
     <section class="panel" id="ov-grid-students" aria-label="Branch by batch students"></section>
     <section class="panel" id="ov-grid-percent" aria-label="Branch by batch placement percentage"></section>
     <section class="panel" id="ov-charts" aria-label="Charts"></section>
+    <section class="panel" id="ov-official" aria-label="Official placement report" hidden></section>
     <section class="panel" id="ov-recent" aria-label="Recent offers"></section>
   `;
 
@@ -165,6 +168,34 @@ export function renderOverview(root) {
     root.querySelector("#ov-batches").innerHTML = `<div class="panel-head"><h2 class="section-title">Offers by batch</h2></div>${batchesTableHtml(items)}`;
   }
 
+  function renderOfficial() {
+    const host = root.querySelector("#ov-official");
+    if (!host) return;
+    if (!official || state.branch) { host.hidden = true; host.innerHTML = ""; return; }
+    const known = new Set((latestMeta.companies || []).map((c) => String(c).trim().toLowerCase()));
+    const rows = (official.companies || []).map((entry) => {
+      const trackerName = (entry.tracker_company || "").trim();
+      const onSite = trackerName && known.has(trackerName.toLowerCase());
+      const label = entry.students === 1 ? "student" : "students";
+      const status = onSite
+        ? `<a href="/companies?company=${encodeURIComponent(trackerName)}">On record</a>`
+        : `<span class="official-missing" title="The college has not published which students these are">Students not published</span>`;
+      return `<tr>
+        <td>${escapeHtml(entry.company)}</td>
+        <td class="num">${entry.students} ${label}</td>
+        <td class="num">${escapeHtml(entry.package)}</td>
+        <td>${status}</td>
+      </tr>`;
+    }).join("");
+    host.hidden = false;
+    host.innerHTML = `<div class="panel-head"><h2 class="section-title">Official ${escapeHtml(official.session)} report</h2><span class="muted num" style="font-size:var(--text-sm)">${official.total_students} students &middot; ${(official.companies || []).length} companies</span></div>
+      <p class="caveat-line">${escapeHtml(official.note)} <a href="${escapeHtml(official.source)}" target="_blank" rel="noopener">Read the report</a></p>
+      <div class="official-table-wrap"><table class="official-table">
+        <thead><tr><th scope="col">Company</th><th scope="col">Students</th><th scope="col">Package</th><th scope="col">On this site</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`;
+  }
+
   function renderRecent(stats) {
     const host = root.querySelector("#ov-recent");
     host.innerHTML = `<div class="panel-head"><h2 class="section-title">Recent offers</h2></div>${recentOffersTableHtml(stats.recent_placements)}`;
@@ -226,6 +257,7 @@ export function renderOverview(root) {
       if (rankingView === "table") loadRankingFromCompanies();
       else renderRankingContent(stats.by_company.slice(0, rankingLimit), stats.by_company.length);
       renderRecent(stats);
+      renderOfficial();
       if (isFilterReload) { fadeIn(root.querySelector("#ov-ranking")); fadeIn(root.querySelector("#ov-recent")); }
       chartRaf = requestAnimationFrame(() => {
         if (aborted || signal.aborted) return;
@@ -275,6 +307,7 @@ export function renderOverview(root) {
     if (aborted) return;
     latestMeta = meta;
     renderFilterControls();
+    renderOfficial();
   }).catch(() => { /* keep empty filter options */ });
 
   return () => {
