@@ -61,7 +61,7 @@ mainEl.tabIndex = -1;
 
 const footerEl = document.createElement("footer");
 footerEl.className = "site-footer";
-footerEl.innerHTML = `<div class="container footer-inner"><span>USARD Training and Placement Cell</span><span>Read-only placement archive</span></div>`;
+footerEl.innerHTML = `<div class="container footer-inner"><span>An unofficial student archive. Not affiliated with USARD or its Training and Placement Cell.</span><span>Read-only archive</span></div>`;
 
 appRoot.append(skipLink, headerSlot, mainEl, footerEl);
 

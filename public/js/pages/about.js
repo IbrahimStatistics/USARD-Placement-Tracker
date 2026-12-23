@@ -27,7 +27,7 @@ export function renderAbout(root) {
       <p>Records come from the Training and Placement Cell's LinkedIn posts, older Instagram posts, and the official USARD Placement Report 2025. Some multi-student announcement posts truncate their lists, so certain names are not visible. Count-only posts that do not name students are not added as rows. Dates for the November 2026 announcements are approximate and are displayed as month and year (mm-yyyy) where only the month is known.</p>
 
       <h2>Access</h2>
-      <p>This public archive is read-only for students and staff. Only the Training and Placement Cell administrator can upload workbooks or edit records.</p>
+      <p>This archive is read-only for everyone. Only the site administrator can upload workbooks or edit records. It is built and maintained by a student and is not an official publication of the university or the Training and Placement Cell.</p>
     </section>
   `;
   return () => {};

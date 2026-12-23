@@ -54,7 +54,7 @@ export function renderPrint(root) {
             <div class="panel-head" style="margin-bottom:0">
               <div>
                 <h1 class="page-title">USARD Placement Tracker — Placed Students</h1>
-                <p class="muted" style="font-size:var(--text-sm)">Training and Placement Cell · ${updated ? `Data last updated ${updated}` : "Data not yet loaded"}</p>
+                <p class="muted" style="font-size:var(--text-sm)">Unofficial archive · ${updated ? `Data last updated ${updated}` : "Data not yet loaded"}</p>
               </div>
               <button type="button" class="btn btn-primary no-print" data-print-now>Print sheet</button>
             </div>
