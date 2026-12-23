@@ -30,7 +30,9 @@
 :root {
   --font-sans: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --text-xs: 12px;
+  --text-row-meta: 12.5px;
   --text-sm: 13px;
+  --text-row-name: 15px;
   --text-base: 16px;
   --text-lg: 18px;
   --text-xl: 22px;

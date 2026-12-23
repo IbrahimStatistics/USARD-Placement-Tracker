@@ -2,8 +2,10 @@ import { getJson } from "../api.js";
 import { escapeHtml, formatDash, formatDate } from "../format.js";
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const dialogStack = [];
+let dialogSeq = 0;
 
-export function openDialog({ title, contentEl, triggerEl = null, onClose = null }) {
+export function openDialog({ title, contentEl, triggerEl = null, onClose = null, subHeaderEl = null }) {
   const previousFocus = triggerEl || document.activeElement;
   const backdrop = document.createElement("div");
   backdrop.className = "dialog-backdrop";
@@ -11,15 +13,28 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null 
   surface.className = "dialog-surface";
   surface.setAttribute("role", "dialog");
   surface.setAttribute("aria-modal", "true");
-  const titleId = `dlg-title-${Date.now()}`;
+  const titleId = `dlg-title-${++dialogSeq}`;
   surface.setAttribute("aria-labelledby", titleId);
 
   const head = document.createElement("div");
   head.className = "dialog-head";
   head.innerHTML = `<h2 id="${titleId}" class="section-title">${escapeHtml(title)}</h2>
     <button type="button" class="btn btn-icon" data-dialog-close aria-label="Close dialog">Close</button>`;
-  surface.append(head, contentEl);
+
+  const bodyWrap = document.createElement("div");
+  bodyWrap.className = "dialog-body";
+  bodyWrap.appendChild(contentEl);
+
+  surface.appendChild(head);
+  if (subHeaderEl) {
+    subHeaderEl.classList.add("dialog-subheader");
+    surface.appendChild(subHeaderEl);
+  }
+  surface.appendChild(bodyWrap);
   backdrop.appendChild(surface);
+
+  dialogStack.push(surface);
+  backdrop.style.zIndex = String(60 + dialogStack.length * 2);
   document.body.appendChild(backdrop);
 
   const closeBtn = head.querySelector("[data-dialog-close]");
@@ -28,13 +43,18 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null 
   function close() {
     if (closed) return;
     closed = true;
+    const idx = dialogStack.indexOf(surface);
+    if (idx !== -1) dialogStack.splice(idx, 1);
     document.removeEventListener("keydown", onKeyDown);
     backdrop.remove();
-    if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+    if (previousFocus && typeof previousFocus.focus === "function" && previousFocus.isConnected) {
+      previousFocus.focus();
+    }
     if (typeof onClose === "function") onClose();
   }
 
   function onKeyDown(e) {
+    if (dialogStack[dialogStack.length - 1] !== surface) return;
     if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -58,7 +78,9 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null 
   closeBtn.addEventListener("click", close);
   backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
   document.addEventListener("keydown", onKeyDown);
-  closeBtn.focus();
+  window.setTimeout(() => {
+    if (!closed) closeBtn.focus();
+  }, 0);
 
   return { close, surface, setTitle: (t) => { surface.querySelector(`#${titleId}`).textContent = t; } };
 }

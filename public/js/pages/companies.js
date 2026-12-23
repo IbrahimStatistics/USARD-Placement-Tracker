@@ -2,11 +2,12 @@ import { getJson } from "../api.js";
 import { escapeHtml, formatDash, formatDate } from "../format.js";
 import { patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
-import { openStudentDialog } from "../components/dialog.js";
+import { openDialog, openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
 import { renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
+import { showToast } from "../components/toast.js";
 
 const SORT_ITEMS = [
   { value: "offers_count", label: "Offers" },
@@ -18,21 +19,33 @@ const SORT_ITEMS = [
 export function renderCompanies(root) {
   const defaults = { sort: "offers_count", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
+  const initialDeepLinkCompany = state.company || "";
   let meta = { batches: [] };
+  let lastItems = [];
   let filterCleanup = null;
   let offSortPills = null;
   let activeCtrl = null;
+  let activeDialog = null;
+  let deepLinkHandled = false;
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
     <div class="page-header"><h1 class="page-title">Companies</h1></div>
     <div id="co-filters"></div>
     <div class="company-sort-bar" id="co-sort-bar"></div>
-    <section id="co-drill-host"></section>
     <div id="co-results" aria-live="polite"></div>
     <div id="co-pages"></div>
     <section class="panel" id="co-matrix"></section>
   `;
+
+  function removeCompanyFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("company")) return;
+    params.delete("company");
+    const qs = params.toString();
+    window.history.replaceState({}, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    state.company = "";
+  }
 
   function renderFilterControls() {
     if (filterCleanup) filterCleanup();
@@ -41,13 +54,13 @@ export function renderCompanies(root) {
       meta,
       fields: { search: true, searchPlaceholder: "Search company name", batch: true },
       actionsHtml: `<button type="button" class="chip-btn" data-action="show-all" aria-pressed="${state.limit === 100 ? "true" : "false"}">Show up to 100</button>`,
-      onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); loadList(); loadMatrix(); },
+      onChange: (patch) => { state = patchState(state, { ...patch, company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
       onClear: () => { state = patchState(state, { q: "", batch: "", company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
     });
     const showAllBtn = root.querySelector('[data-action="show-all"]');
     if (showAllBtn) {
       showAllBtn.addEventListener("click", () => {
-        state = patchState(state, { limit: state.limit === 100 ? 25 : 100, page: 1 }, defaults);
+        state = patchState(state, { limit: state.limit === 100 ? 25 : 100, page: 1, company: "" }, defaults);
         renderFilterControls();
         loadList();
       });
@@ -64,57 +77,101 @@ export function renderCompanies(root) {
     offSortPills = wirePillGroups(host, (name, val) => {
       if (name === "sort") {
         const nextDir = val === "company" ? "asc" : "desc";
-        state = patchState(state, { sort: val, dir: nextDir, page: 1 }, defaults);
+        state = patchState(state, { sort: val, dir: nextDir, page: 1, company: "" }, defaults);
       } else {
-        state = patchState(state, { dir: val, page: 1 }, defaults);
+        state = patchState(state, { dir: val, page: 1, company: "" }, defaults);
       }
       renderSortBar();
       loadList();
     });
   }
 
-  async function renderDrilldown(companyName, onAfterClose = null) {
-    const host = root.querySelector("#co-drill-host");
-    if (!companyName) { host.innerHTML = ""; return; }
+  function formatSummary(summary) {
+    if (!summary) return "";
+    const parts = [
+      `${summary.offers_count} ${summary.offers_count === 1 ? "offer" : "offers"}`,
+      `${summary.students_count} ${summary.students_count === 1 ? "student" : "students"}`,
+    ];
+    if (summary.latest_post_date) parts.push(`latest ${formatDate(summary.latest_post_date)}`);
+    return parts.join(" · ");
+  }
 
-    host.innerHTML = `<div class="expand-panel" role="region" aria-label="Students placed at ${escapeHtml(companyName)}">
-      <div class="panel-head" style="margin-bottom:0">
-        <h2 class="section-title">${escapeHtml(companyName)}</h2>
-        <div class="filter-actions">
-          <a class="btn btn-sm" href="/students?company=${encodeURIComponent(companyName)}">Open in Students</a>
-          <button type="button" class="btn btn-sm" data-close-drill>Close</button>
-        </div>
+  function openCompanyDialog(companyName, triggerEl = null) {
+    if (activeDialog) activeDialog.close();
+    const summaryObj = lastItems.find((c) => c.company.toLowerCase() === companyName.toLowerCase()) || null;
+    const displayName = summaryObj ? summaryObj.company : companyName;
+
+    const subHeader = document.createElement("div");
+    subHeader.innerHTML = `
+      <p class="muted num" data-co-summary style="font-size:var(--text-sm)">${summaryObj ? escapeHtml(formatSummary(summaryObj)) : "Loading summary…"}</p>
+      <div class="filter-actions">
+        <a class="btn btn-sm" href="/students?company=${encodeURIComponent(displayName)}">View all in Students</a>
+        <button type="button" class="btn btn-sm" data-co-copy>Copy link</button>
       </div>
-      <div id="co-drill-body"><p class="muted">Loading students placed at ${escapeHtml(companyName)}…</p></div>
-    </div>`;
-    host.querySelector("[data-close-drill]").addEventListener("click", () => {
-      state = patchState(state, { company: "" }, defaults);
-      host.innerHTML = "";
-      if (typeof onAfterClose === "function") onAfterClose();
+    `;
+    subHeader.querySelector("[data-co-copy]").addEventListener("click", async () => {
+      const shareUrl = `${window.location.origin}/companies?company=${encodeURIComponent(displayName)}`;
+      try { await navigator.clipboard.writeText(shareUrl); showToast("Link copied"); }
+      catch { showToast("Copy the link from your address bar"); }
     });
 
-    const inner = host.querySelector("#co-drill-body");
-    try {
-      const data = await getJson("/api/students", { company: companyName, limit: 25 });
-      const rows = (data.items || []).map((s) => `<tr>
-        <td><button type="button" class="link-btn" data-open-student="${escapeHtml(s.student_key)}">${escapeHtml(s.name)}</button></td>
-        <td class="num">${formatDash(s.enrollment_no)}</td>
-        <td>${formatDash(s.role)}</td>
-        <td class="col-num">${formatDash(s.compensation_raw)}</td>
-        <td class="num">${formatDash(formatDate(s.post_date, s.date_is_approximate))}</td>
-      </tr>`).join("");
-      inner.innerHTML = `
-        <div class="table-wrap"><table class="data-table">
-          <thead><tr><th>Name</th><th>Enrollment</th><th>Role</th><th class="col-num">Comp. (est.)</th><th>Post Date</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="5" class="muted">No students found.</td></tr>'}</tbody>
-        </table></div>
-        <p style="margin-top:var(--space-2)"><a href="/students?company=${encodeURIComponent(companyName)}">View all ${data.total} student(s) placed at ${escapeHtml(companyName)}</a></p>`;
-      for (const btn of inner.querySelectorAll("[data-open-student]")) {
-        btn.addEventListener("click", () => openStudentDialog(btn.getAttribute("data-open-student"), btn));
+    const body = document.createElement("div");
+    const ctrl = new AbortController();
+
+    async function loadStudents() {
+      body.innerHTML = `<div class="company-student-list">${skeletonCardsHtml(4)}</div>`;
+      try {
+        const [stuRes, coRes] = await Promise.all([
+          getJson("/api/students", { company: displayName, limit: 100, sort: "post_date", dir: "desc" }, ctrl.signal),
+          summaryObj ? Promise.resolve(null) : getJson("/api/companies", { q: displayName, limit: 5 }, ctrl.signal),
+        ]);
+        if (coRes) {
+          const match = (coRes.items || []).find((c) => c.company.toLowerCase() === displayName.toLowerCase());
+          const sumEl = subHeader.querySelector("[data-co-summary]");
+          if (sumEl) {
+            sumEl.textContent = match
+              ? formatSummary(match)
+              : `${stuRes.total_offers ?? stuRes.total} offers · ${stuRes.total_students ?? stuRes.total} students`;
+          }
+        }
+        const rows = stuRes.items || [];
+        if (rows.length === 0) {
+          body.innerHTML = `<div class="empty-box" role="status"><p class="muted">No placed students recorded for this company yet.</p></div>`;
+          return;
+        }
+        body.innerHTML = `<div class="company-student-list">${rows.map((s) => {
+          const dt = formatDate(s.post_date, s.date_is_approximate);
+          return `<button type="button" class="company-student-row" data-open-student="${escapeHtml(s.student_key)}">
+            <span class="company-student-top">
+              <strong>${escapeHtml(s.name)}</strong>
+              <span class="num muted" style="font-size:var(--text-xs)">${formatDash(dt)}</span>
+            </span>
+            <span class="company-student-meta num">${formatDash(s.enrollment_no)} · ${formatDash(s.role)} · ${formatDash(s.compensation_raw)}</span>
+          </button>`;
+        }).join("")}</div>`;
+        for (const btn of body.querySelectorAll("[data-open-student]")) {
+          btn.addEventListener("click", () => openStudentDialog(btn.getAttribute("data-open-student"), btn));
+        }
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        body.innerHTML = errorStateHtml({ title: "Could not load students", message: err.detail || "Please try again.", retryId: "co-dlg" });
+        body.querySelector("[data-retry]")?.addEventListener("click", loadStudents);
       }
-    } catch (err) {
-      inner.innerHTML = `<p class="muted">${escapeHtml(err.detail || "Unable to load company students.")}</p>`;
     }
+
+    const dlg = openDialog({
+      title: displayName,
+      subHeaderEl: subHeader,
+      contentEl: body,
+      triggerEl,
+      onClose: () => {
+        ctrl.abort();
+        activeDialog = null;
+        removeCompanyFromUrl();
+      },
+    });
+    activeDialog = dlg;
+    loadStudents();
   }
 
   function roleChipsHtml(roles) {
@@ -126,19 +183,18 @@ export function renderCompanies(root) {
 
   function renderTiles(data) {
     const resEl = root.querySelector("#co-results");
-    const items = data.items || [];
-    if (items.length === 0) {
+    lastItems = data.items || [];
+    if (lastItems.length === 0) {
       resEl.innerHTML = emptyStateHtml({ title: "Nothing matches", message: "No companies match your filters." });
       root.querySelector("#co-pages").innerHTML = "";
       return;
     }
 
-    const tiles = items.map((c) => {
-      const active = Boolean(state.company && state.company.toLowerCase() === c.company.toLowerCase());
+    const tiles = lastItems.map((c) => {
       const batchChips = (c.batches || []).map((b) => `<a class="badge" href="/students?batch=${encodeURIComponent(b)}">${escapeHtml(b)}</a>`).join("");
       const latest = formatDate(c.latest_post_date);
       const stuLabel = c.students_count === 1 ? "student" : "students";
-      return `<article class="company-tile${active ? " is-selected" : ""}" role="button" tabindex="0" data-select-company="${escapeHtml(c.company)}" aria-expanded="${active ? "true" : "false"}">
+      return `<article class="company-tile" role="button" tabindex="0" aria-haspopup="dialog" data-select-company="${escapeHtml(c.company)}">
         <h2 class="company-tile-title" title="${escapeHtml(c.company)}">${escapeHtml(c.company)}</h2>
         <div class="company-tile-counts">
           <div class="company-tile-offers"><span class="company-tile-num num">${c.offers_count}</span><span class="muted" style="font-size:var(--text-sm)">offers</span></div>
@@ -153,29 +209,23 @@ export function renderCompanies(root) {
     resEl.innerHTML = `<div class="company-tiles-grid">${tiles}</div>`;
 
     for (const tile of resEl.querySelectorAll("[data-select-company]")) {
-      const toggle = () => {
-        const name = tile.getAttribute("data-select-company");
-        const next = state.company && state.company.toLowerCase() === name.toLowerCase() ? "" : name;
-        state = patchState(state, { company: next }, defaults);
-        renderDrilldown(next, () => renderTiles(data));
-        renderTiles(data);
-      };
+      const open = () => openCompanyDialog(tile.getAttribute("data-select-company"), tile);
       tile.addEventListener("click", (e) => {
         if (e.target.closest("a")) return;
-        toggle();
+        open();
       });
       tile.addEventListener("keydown", (e) => {
         if ((e.key === "Enter" || e.key === " ") && !e.target.closest("a")) {
           e.preventDefault();
-          toggle();
+          open();
         }
       });
     }
 
     renderPagination(root.querySelector("#co-pages"), {
       total: data.total, page: state.page, limit: state.limit,
-      onPage: (page) => { state = patchState(state, { page }, defaults); loadList(); },
-      onLimit: (limit) => { state = patchState(state, { limit, page: 1 }, defaults); loadList(); },
+      onPage: (page) => { state = patchState(state, { page, company: "" }, defaults); loadList(); },
+      onLimit: (limit) => { state = patchState(state, { limit, page: 1, company: "" }, defaults); loadList(); },
     });
   }
 
@@ -189,6 +239,13 @@ export function renderCompanies(root) {
         limit: state.limit, offset: (state.page - 1) * state.limit,
       }, activeCtrl.signal);
       renderTiles(data);
+      if (!deepLinkHandled && initialDeepLinkCompany) {
+        deepLinkHandled = true;
+        const matchedTile = [...root.querySelectorAll("[data-select-company]")].find(
+          (el) => el.getAttribute("data-select-company").toLowerCase() === initialDeepLinkCompany.toLowerCase()
+        ) || null;
+        openCompanyDialog(initialDeepLinkCompany, matchedTile);
+      }
     } catch (err) {
       if (err?.name === "AbortError") return;
       root.querySelector("#co-results").innerHTML = errorStateHtml({ message: err.detail || "Failed to load companies." });
@@ -209,13 +266,13 @@ export function renderCompanies(root) {
     try { meta = await getJson("/api/meta"); } catch { /* ignore */ }
     renderFilterControls();
     renderSortBar();
-    loadList();
+    await loadList();
     loadMatrix();
-    if (state.company) renderDrilldown(state.company, () => loadList());
   })();
 
   return () => {
     if (activeCtrl) activeCtrl.abort();
+    if (activeDialog) activeDialog.close();
     if (filterCleanup) filterCleanup();
     if (offSortPills) offSortPills();
   };

@@ -4,15 +4,24 @@ import { buildHref, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
-import { skeletonCardsHtml, skeletonRowsHtml, sortableHeaderHtml, wireSortButtons } from "../components/table.js";
+import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
+import { skeletonRowsHtml, sortableHeaderHtml, wireSortButtons } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
 import { showToast } from "../components/toast.js";
+
+const PHONE_SORT_ITEMS = [
+  { value: "post_date", label: "Date" },
+  { value: "name", label: "Name" },
+  { value: "company", label: "Company" },
+  { value: "offer_count", label: "Offers" },
+];
 
 export function renderStudents(root) {
   const defaults = { sort: "post_date", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
   let meta = { batches: [], branches: [], companies: [], offer_types: [] };
   let filterCleanup = null;
+  let offPhoneSort = null;
   let activeCtrl = null;
   let hasLoadedOnce = false;
 
@@ -89,9 +98,10 @@ export function renderStudents(root) {
       return;
     }
     resEl.setAttribute("aria-busy", "true");
+    const skRows = Array.from({ length: 8 }, () => `<div class="students-skeleton-row" aria-hidden="true"><span class="skeleton-line" style="width:65%"></span><span class="skeleton-line" style="width:85%"></span></div>`).join("");
     resEl.innerHTML = `
-      <div class="desktop-table-only table-wrap"><table class="data-table"><tbody>${skeletonRowsHtml(10, 8)}</tbody></table></div>
-      <div class="mobile-cards-only">${skeletonCardsHtml(5)}</div>`;
+      <div class="students-table-only table-wrap"><table class="data-table"><tbody>${skeletonRowsHtml(10, 8)}</tbody></table></div>
+      <div class="students-list-only"><div class="students-plain-list">${skRows}</div></div>`;
   }
 
   function renderRows(data) {
@@ -160,23 +170,42 @@ export function renderStudents(root) {
       </tr>`;
     }).join("");
 
-    const cards = items.map((s) => {
+    const listRows = items.map((s) => {
       const dt = formatDate(s.post_date, s.date_is_approximate);
-      const multi = s.total_offers > 1 ? `<span class="badge badge-soft num" aria-label="${s.total_offers} offers">${s.total_offers} offers</span>` : "";
-      const typeB = s.offer_type && s.offer_type !== "Full-time" ? `<span class="badge">${escapeHtml(s.offer_type)}</span>` : "";
-      return `<article class="record-card" data-student-key="${escapeHtml(s.student_key)}" tabindex="0">
-        <div class="record-card-top">
-          <button type="button" class="link-btn" data-open-student="${escapeHtml(s.student_key)}"><strong>${escapeHtml(s.name)}</strong></button>
-          <div class="chip-list">${multi}${typeB}</div>
-        </div>
-        <div>${escapeHtml(s.company)}${s.role ? ` — ${escapeHtml(s.role)}` : ""}</div>
-        <div class="record-card-meta">${escapeHtml(s.branch || "—")} · ${escapeHtml(s.batch || "—")} · ${escapeHtml(dt || "—")} · ${escapeHtml(s.compensation_raw || "—")}</div>
-      </article>`;
+      const offersText = s.total_offers > 1 ? ` · ${s.total_offers} offers` : "";
+      const metaParts = [s.enrollment_no || "—", s.branch || "—", s.batch || "—", dt || "—"].join(" · ");
+      const aria = `${s.name}, ${s.company}${s.total_offers > 1 ? `, ${s.total_offers} offers` : ""}`;
+      return `<button type="button" class="students-plain-row" data-student-key="${escapeHtml(s.student_key)}" aria-label="${escapeHtml(aria)}">
+        <span class="students-row-l1">
+          <span class="students-row-name">${escapeHtml(s.name)}</span>
+          <span class="students-row-company"><bdi>${escapeHtml(s.company)}</bdi></span>
+        </span>
+        <span class="students-row-l2 num">
+          <span class="students-row-meta">${escapeHtml(metaParts)}</span>${s.total_offers > 1 ? `<span class="students-row-offers">${escapeHtml(offersText)}</span>` : ""}
+        </span>
+      </button>`;
     }).join("");
 
+    const dirLabel = state.dir === "asc" ? "↑" : "↓";
+    const phoneSortHtml = `<div class="students-phone-sort no-print">
+      ${pillGroupHtml({ name: "sort", label: "Sort", items: PHONE_SORT_ITEMS, selected: state.sort, hideAll: true, allowDeselect: false })}
+      <button type="button" class="chip-btn" data-phone-dir aria-label="Sort direction: ${state.dir === "asc" ? "ascending" : "descending"}">${dirLabel}</button>
+    </div>`;
+
+    if (offPhoneSort) { offPhoneSort(); offPhoneSort = null; }
     resEl.innerHTML = `
-      <div class="desktop-table-only table-wrap"><table class="data-table"><thead>${head}</thead><tbody>${trs}</tbody></table></div>
-      <div class="mobile-cards-only">${cards}</div>`;
+      <div class="students-table-only table-wrap"><table class="data-table"><thead>${head}</thead><tbody>${trs}</tbody></table></div>
+      <div class="students-list-only">${phoneSortHtml}<div class="students-plain-list">${listRows}</div></div>`;
+
+    offPhoneSort = wirePillGroups(resEl, (_name, val) => {
+      const nextDir = val === "name" || val === "company" ? "asc" : "desc";
+      state = patchState(state, { sort: val, dir: nextDir, page: 1 }, defaults);
+      loadList();
+    });
+    resEl.querySelector("[data-phone-dir]")?.addEventListener("click", () => {
+      state = patchState(state, { dir: state.dir === "asc" ? "desc" : "asc", page: 1 }, defaults);
+      loadList();
+    });
 
     wireSortButtons(resEl, state.sort, state.dir, (sort, dir) => {
       state = patchState(state, { sort, dir, page: 1 }, defaults);
@@ -188,13 +217,15 @@ export function renderStudents(root) {
         const trigger = e.target.closest("[data-open-student]") || el;
         openStudentDialog(el.getAttribute("data-student-key"), trigger);
       });
-      el.addEventListener("keydown", (e) => {
-        const isActivate = e.key === "Enter" || e.key === " " || e.code === "Enter" || e.code === "Space";
-        if (isActivate && !e.target.closest("a, button")) {
-          e.preventDefault();
-          openStudentDialog(el.getAttribute("data-student-key"), el);
-        }
-      });
+      if (el.tagName !== "BUTTON") {
+        el.addEventListener("keydown", (e) => {
+          const isActivate = e.key === "Enter" || e.key === " " || e.code === "Enter" || e.code === "Space";
+          if (isActivate && !e.target.closest("a, button")) {
+            e.preventDefault();
+            openStudentDialog(el.getAttribute("data-student-key"), el);
+          }
+        });
+      }
     }
 
     renderPagination(root.querySelector("#st-pages"), {
@@ -236,5 +267,6 @@ export function renderStudents(root) {
   return () => {
     if (activeCtrl) activeCtrl.abort();
     if (filterCleanup) filterCleanup();
+    if (offPhoneSort) offPhoneSort();
   };
 }
