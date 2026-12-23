@@ -34,14 +34,17 @@ export function matchRoute(pathname) {
 export function createRouter({ onRoute }) {
   let cleanup = null;
   let navSeq = 0;
+  let activePath = window.location.pathname;
+  const scrollPositions = new Map();
 
-  async function renderCurrent() {
+  async function renderCurrent({ restoreScroll = false } = {}) {
     const seq = ++navSeq;
     if (typeof cleanup === "function") {
       try { cleanup(); } catch { /* ignore */ }
       cleanup = null;
     }
     const route = matchRoute(window.location.pathname);
+    activePath = window.location.pathname;
     let renderFn = route.render;
     if (route.isAdmin) {
       const mod = await import("./admin/admin.js");
@@ -54,22 +57,26 @@ export function createRouter({ onRoute }) {
     } else if (typeof maybeCleanup === "function") {
       maybeCleanup();
     }
+    if (restoreScroll && seq === navSeq) {
+      const y = scrollPositions.get(activePath) ?? 0;
+      requestAnimationFrame(() => window.scrollTo(0, y));
+    }
   }
 
-  function navigate(href, { replace = false } = {}) {
+  async function navigate(href, { replace = false } = {}) {
     const url = new URL(href, window.location.origin);
     if (url.origin !== window.location.origin) {
       window.location.href = href;
       return;
     }
+    scrollPositions.set(activePath, window.scrollY);
     const target = `${url.pathname}${url.search}${url.hash}`;
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (target !== current) {
       if (replace) window.history.replaceState({}, "", target);
       else window.history.pushState({}, "", target);
     }
-    renderCurrent();
-    if (!url.hash) window.scrollTo(0, 0);
+    await renderCurrent({ restoreScroll: !url.hash });
   }
 
   function onClick(event) {
@@ -87,7 +94,8 @@ export function createRouter({ onRoute }) {
   }
 
   function onPopState() {
-    renderCurrent();
+    scrollPositions.set(activePath, window.scrollY);
+    renderCurrent({ restoreScroll: true });
   }
 
   document.addEventListener("click", onClick);

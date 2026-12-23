@@ -235,6 +235,36 @@ button, input, textarea {
   to { opacity: 1; }
 }
 
+.swipe-out-left {
+  opacity: 0;
+  transform: translate3d(-24px, 0, 0);
+  transition: opacity 220ms ease-out, transform 220ms ease-out;
+}
+
+.swipe-out-right {
+  opacity: 0;
+  transform: translate3d(24px, 0, 0);
+  transition: opacity 220ms ease-out, transform 220ms ease-out;
+}
+
+.swipe-in-from-right {
+  animation: swipe-enter-right 220ms ease-out both;
+}
+
+.swipe-in-from-left {
+  animation: swipe-enter-left 220ms ease-out both;
+}
+
+@keyframes swipe-enter-right {
+  from { opacity: 0; transform: translate3d(24px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes swipe-enter-left {
+  from { opacity: 0; transform: translate3d(-24px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
 .header-inner {
   display: flex;
   flex-wrap: wrap;

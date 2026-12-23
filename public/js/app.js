@@ -1,5 +1,6 @@
 import { createRouter } from "./router.js";
 import { renderHeader } from "./components/header.js";
+import { attachSwipeNavigation } from "./components/swipe.js";
 
 const THEME_KEY = "usard-theme";
 const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -82,7 +83,7 @@ function mountHeader(routeName) {
   });
 }
 
-createRouter({
+const router = createRouter({
   async onRoute(route, renderFn) {
     mountHeader(route.name);
     mainEl.innerHTML = "";
@@ -96,3 +97,5 @@ createRouter({
     return renderFn(mainEl, route.params);
   },
 });
+
+attachSwipeNavigation({ mainEl, navigate: (href) => router.navigate(href) });

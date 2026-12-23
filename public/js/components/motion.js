@@ -121,6 +121,10 @@ export function finishProgress() {
   }, 180);
 }
 
+export function isProgressActive() {
+  return inFlight > 0;
+}
+
 export function resetProgress() {
   inFlight = 0;
   clearTimeout(hideTimer);
