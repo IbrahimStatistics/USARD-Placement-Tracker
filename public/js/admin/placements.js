@@ -21,6 +21,7 @@ export function renderPlacementsView(container) {
   let lastItems = [];
   let comboCtrl = null;
   let offFilterPills = null;
+  let activeCtrl = null;
 
   container.innerHTML = `
     <section class="panel">
@@ -153,13 +154,15 @@ export function renderPlacementsView(container) {
   }
 
   async function load() {
+    if (activeCtrl) activeCtrl.abort();
+    activeCtrl = new AbortController();
     const tbl = container.querySelector("#pl-table");
     try {
       const data = await getJson("/api/admin/placements", {
         q: state.q, batch: state.batch, branch: state.branch, company: state.company,
         needs_check: state.needs_check, sort: state.sort, dir: state.dir,
         limit: state.limit, offset: (state.page - 1) * state.limit,
-      });
+      }, activeCtrl.signal);
       lastItems = data.items || [];
       const head = `<tr>
         ${sortableHeaderHtml({ key: "id", label: "ID", currentSort: state.sort, currentDir: state.dir, align: "right" })}
@@ -225,6 +228,7 @@ export function renderPlacementsView(container) {
         onLimit: (limit) => { state.limit = limit; state.page = 1; load(); },
       });
     } catch (err) {
+      if (err?.name === "AbortError") return;
       tbl.innerHTML = `<div class="error-box" role="alert">${escapeHtml(err.detail || "Unable to load placements.")}</div>`;
     }
   }
@@ -255,6 +259,7 @@ export function renderPlacementsView(container) {
 
   return () => {
     clearTimeout(debounce);
+    if (activeCtrl) activeCtrl.abort();
     if (comboCtrl) comboCtrl.destroy();
     if (offFilterPills) offFilterPills();
   };

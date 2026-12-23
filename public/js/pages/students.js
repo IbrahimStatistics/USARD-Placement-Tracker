@@ -5,7 +5,7 @@ import { renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
-import { skeletonRowsHtml, sortableHeaderHtml, wireSortButtons } from "../components/table.js";
+import { patchKeyedList, skeletonRowsHtml, sortableHeaderHtml, wireSortButtons } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
 import { showToast } from "../components/toast.js";
 
@@ -24,6 +24,9 @@ export function renderStudents(root) {
   let offPhoneSort = null;
   let activeCtrl = null;
   let hasLoadedOnce = false;
+  let lastSortKey = "";
+  const trSigMap = new Map();
+  const listSigMap = new Map();
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
@@ -148,7 +151,7 @@ export function renderStudents(root) {
       ${sortableHeaderHtml({ key: "offer_count", label: "Offers", currentSort: state.sort, currentDir: state.dir, align: "right" })}
     </tr>`;
 
-    const trs = items.map((s) => {
+    const trHtml = (s) => {
       const dt = formatDate(s.post_date, s.date_is_approximate);
       const offerBadge = s.total_offers > 1
         ? `<span class="badge badge-soft num" aria-label="${s.total_offers} offers">${s.total_offers} offers</span>`
@@ -168,9 +171,9 @@ export function renderStudents(root) {
         <td class="num">${formatDash(dt)}</td>
         <td class="col-num">${offerBadge}</td>
       </tr>`;
-    }).join("");
+    };
 
-    const listRows = items.map((s) => {
+    const plainRowHtml = (s) => {
       const dt = formatDate(s.post_date, s.date_is_approximate);
       const offersText = s.total_offers > 1 ? ` · ${s.total_offers} offers` : "";
       const metaParts = [s.enrollment_no || "—", s.branch || "—", s.batch || "—", dt || "—"].join(" · ");
@@ -184,49 +187,44 @@ export function renderStudents(root) {
           <span class="students-row-meta">${escapeHtml(metaParts)}</span>${s.total_offers > 1 ? `<span class="students-row-offers">${escapeHtml(offersText)}</span>` : ""}
         </span>
       </button>`;
-    }).join("");
+    };
 
     const dirLabel = state.dir === "asc" ? "↑" : "↓";
-    const phoneSortHtml = `<div class="students-phone-sort no-print">
-      ${pillGroupHtml({ name: "sort", label: "Sort", items: PHONE_SORT_ITEMS, selected: state.sort, hideAll: true, allowDeselect: false })}
-      <button type="button" class="chip-btn" data-phone-dir aria-label="Sort direction: ${state.dir === "asc" ? "ascending" : "descending"}">${dirLabel}</button>
-    </div>`;
-
-    if (offPhoneSort) { offPhoneSort(); offPhoneSort = null; }
-    resEl.innerHTML = `
-      <div class="students-table-only table-wrap"><table class="data-table"><thead>${head}</thead><tbody>${trs}</tbody></table></div>
-      <div class="students-list-only">${phoneSortHtml}<div class="students-plain-list">${listRows}</div></div>`;
-
-    offPhoneSort = wirePillGroups(resEl, (_name, val) => {
-      const nextDir = val === "name" || val === "company" ? "asc" : "desc";
-      state = patchState(state, { sort: val, dir: nextDir, page: 1 }, defaults);
-      loadList();
-    });
-    resEl.querySelector("[data-phone-dir]")?.addEventListener("click", () => {
-      state = patchState(state, { dir: state.dir === "asc" ? "desc" : "asc", page: 1 }, defaults);
-      loadList();
-    });
-
-    wireSortButtons(resEl, state.sort, state.dir, (sort, dir) => {
-      state = patchState(state, { sort, dir, page: 1 }, defaults);
-      loadList();
-    });
-
-    for (const el of resEl.querySelectorAll("[data-student-key]")) {
-      el.addEventListener("click", (e) => {
-        const trigger = e.target.closest("[data-open-student]") || el;
-        openStudentDialog(el.getAttribute("data-student-key"), trigger);
-      });
-      if (el.tagName !== "BUTTON") {
-        el.addEventListener("keydown", (e) => {
-          const isActivate = e.key === "Enter" || e.key === " " || e.code === "Enter" || e.code === "Space";
-          if (isActivate && !e.target.closest("a, button")) {
-            e.preventDefault();
-            openStudentDialog(el.getAttribute("data-student-key"), el);
-          }
-        });
-      }
+    const sortKey = `${state.sort}|${state.dir}`;
+    if (!resEl.querySelector("[data-st-shell]")) {
+      if (offPhoneSort) { offPhoneSort(); offPhoneSort = null; }
+      trSigMap.clear();
+      listSigMap.clear();
+      lastSortKey = "";
+      resEl.innerHTML = `<div data-st-shell="1">
+        <div class="students-table-only table-wrap"><table class="data-table"><thead id="st-thead"></thead><tbody id="st-tbody"></tbody></table></div>
+        <div class="students-list-only"><div id="st-phone-sort"></div><div class="students-plain-list" id="st-plain-list"></div></div>
+      </div>`;
     }
+
+    if (sortKey !== lastSortKey) {
+      lastSortKey = sortKey;
+      const thead = resEl.querySelector("#st-thead");
+      thead.innerHTML = head;
+      wireSortButtons(thead, state.sort, state.dir, (sort, dir) => {
+        state = patchState(state, { sort, dir, page: 1 }, defaults);
+        loadList();
+      });
+      if (offPhoneSort) { offPhoneSort(); offPhoneSort = null; }
+      const pSort = resEl.querySelector("#st-phone-sort");
+      pSort.innerHTML = `<div class="students-phone-sort no-print">
+        ${pillGroupHtml({ name: "sort", label: "Sort", items: PHONE_SORT_ITEMS, selected: state.sort, hideAll: true, allowDeselect: false })}
+        <button type="button" class="chip-btn" data-phone-dir aria-label="Sort direction: ${state.dir === "asc" ? "ascending" : "descending"}">${dirLabel}</button>
+      </div>`;
+      offPhoneSort = wirePillGroups(pSort, (_name, val) => {
+        const nextDir = val === "name" || val === "company" ? "asc" : "desc";
+        state = patchState(state, { sort: val, dir: nextDir, page: 1 }, defaults);
+        loadList();
+      });
+    }
+
+    patchKeyedList(resEl.querySelector("#st-tbody"), items, (s) => s.student_key, trHtml, trSigMap, "data-student-key", "tbody");
+    patchKeyedList(resEl.querySelector("#st-plain-list"), items, (s) => s.student_key, plainRowHtml, listSigMap, "data-student-key", "div");
 
     renderPagination(root.querySelector("#st-pages"), {
       total: data.total,
@@ -258,11 +256,35 @@ export function renderStudents(root) {
     }
   }
 
-  (async () => {
-    try { meta = await getJson("/api/meta"); } catch { /* render with empty dropdowns */ }
+  const resultsEl = root.querySelector("#st-results");
+  resultsEl.addEventListener("click", (e) => {
+    if (e.target.closest("[data-phone-dir]")) {
+      state = patchState(state, { dir: state.dir === "asc" ? "desc" : "asc", page: 1 }, defaults);
+      loadList();
+      return;
+    }
+    const row = e.target.closest("[data-student-key]");
+    if (row) {
+      const trigger = e.target.closest("[data-open-student]") || row;
+      openStudentDialog(row.getAttribute("data-student-key"), trigger);
+    }
+  });
+  resultsEl.addEventListener("keydown", (e) => {
+    const row = e.target.closest("tr[data-student-key]");
+    if (!row) return;
+    const isActivate = e.key === "Enter" || e.key === " " || e.code === "Enter" || e.code === "Space";
+    if (isActivate && !e.target.closest("a, button")) {
+      e.preventDefault();
+      openStudentDialog(row.getAttribute("data-student-key"), row);
+    }
+  });
+
+  renderFilterControls();
+  loadList();
+  getJson("/api/meta").then((m) => {
+    meta = m;
     renderFilterControls();
-    await loadList();
-  })();
+  }).catch(() => { /* render with empty dropdowns */ });
 
   return () => {
     if (activeCtrl) activeCtrl.abort();

@@ -45,12 +45,10 @@
     margin: 0 !important;
   }
 
-  .desktop-table-only,
   .students-table-only {
     display: block !important;
   }
 
-  .mobile-cards-only,
   .students-list-only {
     display: none !important;
   }

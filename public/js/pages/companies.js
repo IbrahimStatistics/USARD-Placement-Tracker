@@ -25,6 +25,7 @@ export function renderCompanies(root) {
   let filterCleanup = null;
   let offSortPills = null;
   let activeCtrl = null;
+  let matrixCtrl = null;
   let activeDialog = null;
   let deepLinkHandled = false;
 
@@ -254,24 +255,26 @@ export function renderCompanies(root) {
   }
 
   async function loadMatrix() {
+    if (matrixCtrl) matrixCtrl.abort();
+    matrixCtrl = new AbortController();
     try {
-      const data = await getJson("/api/breakdown", { batch: state.batch });
+      const data = await getJson("/api/breakdown", { batch: state.batch }, matrixCtrl.signal);
       root.querySelector("#co-matrix").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch" })}`;
     } catch (err) {
+      if (err?.name === "AbortError") return;
       root.querySelector("#co-matrix").innerHTML = errorStateHtml({ message: err.detail || "Failed to load breakdown." });
     }
   }
 
-  (async () => {
-    try { meta = await getJson("/api/meta"); } catch { /* ignore */ }
-    renderFilterControls();
-    renderSortBar();
-    await loadList();
-    loadMatrix();
-  })();
+  renderFilterControls();
+  renderSortBar();
+  loadList();
+  loadMatrix();
+  getJson("/api/meta").then((m) => { meta = m; renderFilterControls(); }).catch(() => { /* ignore */ });
 
   return () => {
     if (activeCtrl) activeCtrl.abort();
+    if (matrixCtrl) matrixCtrl.abort();
     if (activeDialog) activeDialog.close();
     if (filterCleanup) filterCleanup();
     if (offSortPills) offSortPills();

@@ -20,6 +20,54 @@ const JSON_HEADERS = {
   "cache-control": "no-store",
 };
 
+const PUBLIC_CACHE_ROUTES = new Set([
+  "/meta",
+  "/stats",
+  "/students",
+  "/students.csv",
+  "/student",
+  "/batches",
+  "/companies",
+  "/breakdown",
+  "/charts",
+  "/announcements",
+]);
+
+export const PUBLIC_CACHE_HEADERS = {
+  "netlify-cdn-cache-control": "public, durable, max-age=60, stale-while-revalidate=300",
+  "cache-control": "public, max-age=0, must-revalidate",
+  "cache-tag": "placements",
+};
+
+export function isFreshRequest(query) {
+  return query?.fresh !== undefined && query?.fresh !== "" && query?.fresh !== "0";
+}
+
+export function applyPublicCache(res, route, method, query) {
+  if (method !== "GET" || !res || res.statusCode !== 200) return res;
+  if (!PUBLIC_CACHE_ROUTES.has(route) || isFreshRequest(query)) return res;
+  return { ...res, headers: { ...res.headers, ...PUBLIC_CACHE_HEADERS } };
+}
+
+export async function purgePlacementsCache() {
+  const token = process.env.NETLIFY_PURGE_TOKEN;
+  const siteId = process.env.NETLIFY_SITE_ID;
+  if (!token || !siteId) return { purged: false, reason: "unconfigured" };
+  try {
+    const res = await fetch("https://api.netlify.com/api/v1/purge", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ site_id: siteId, cache_tags: ["placements"] }),
+    });
+    return { purged: res.ok, status: res.status };
+  } catch {
+    return { purged: false, reason: "network-error" };
+  }
+}
+
 export function json(status, body, extraHeaders = {}) {
   return {
     statusCode: status,

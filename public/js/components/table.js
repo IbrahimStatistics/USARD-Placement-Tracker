@@ -36,6 +36,42 @@ export function wireSortButtons(root, currentSort, currentDir, onSort) {
   }
 }
 
+export function patchKeyedList(container, items, keyFn, htmlFn, sigMap, keyAttr = "data-student-key", wrapTag = "div") {
+  const existing = new Map();
+  for (const el of container.children) {
+    const k = el.getAttribute(keyAttr);
+    if (k !== null) existing.set(k, el);
+  }
+  const tpl = document.createElement(wrapTag);
+  let cursor = container.firstElementChild;
+  for (const item of items) {
+    const key = keyFn(item);
+    const html = htmlFn(item);
+    let node = existing.get(key);
+    if (node) {
+      existing.delete(key);
+      if (sigMap.get(key) !== html) {
+        tpl.innerHTML = html;
+        const fresh = tpl.firstElementChild;
+        container.replaceChild(fresh, node);
+        node = fresh;
+        sigMap.set(key, html);
+      }
+      if (node !== cursor) container.insertBefore(node, cursor);
+      cursor = node.nextElementSibling;
+    } else {
+      tpl.innerHTML = html;
+      const fresh = tpl.firstElementChild;
+      sigMap.set(key, html);
+      container.insertBefore(fresh, cursor);
+    }
+  }
+  for (const [k, el] of existing.entries()) {
+    el.remove();
+    sigMap.delete(k);
+  }
+}
+
 export function renderMatrixTable({ items, mode, caption }) {
   const batches = [...new Set(items.map((i) => i.batch ?? null))].sort((a, b) => {
     if (a === null) return 1;

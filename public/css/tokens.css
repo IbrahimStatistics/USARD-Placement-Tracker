@@ -70,6 +70,7 @@
   --wash-a: rgba(15, 118, 110, 0.055);
   --wash-b: rgba(30, 41, 59, 0.035);
   --panel: rgba(255, 255, 255, 0.60);
+  --panel-solid-mobile: #FBFBFC;
   --panel-popover: rgba(251, 252, 253, 0.94);
   --panel-solid: #FBFCFD;
   --hairline: rgba(15, 23, 42, 0.09);
@@ -93,6 +94,7 @@
   --wash-a: rgba(15, 118, 110, 0.10);
   --wash-b: rgba(148, 163, 184, 0.06);
   --panel: rgba(255, 255, 255, 0.06);
+  --panel-solid-mobile: #1C1D20;
   --panel-popover: rgba(20, 23, 28, 0.95);
   --panel-solid: #14171C;
   --hairline: rgba(255, 255, 255, 0.10);

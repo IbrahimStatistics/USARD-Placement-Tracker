@@ -1,6 +1,7 @@
 import { ensureDb } from "./lib/db.mjs";
 import {
   HttpError,
+  applyPublicCache,
   errorResponse,
   getHeader,
   getQuery,
@@ -10,6 +11,7 @@ import {
   noContent,
   parseJsonBody,
   parseMultipart,
+  purgePlacementsCache,
 } from "./lib/http.mjs";
 import {
   checkLoginThrottle,
@@ -52,6 +54,8 @@ import {
 } from "./lib/agent.mjs";
 import { exportAdminPlacementsCsv, exportStudentsCsv } from "./lib/exportCsv.mjs";
 
+export const config = { region: "sin" };
+
 function methodCheck(actual, allowed) {
   if (!allowed.includes(actual)) {
     throw new HttpError(405, "Method not allowed", { allow: allowed.join(", ") });
@@ -80,43 +84,44 @@ export async function handler(event) {
 
     if (route === "/meta") {
       methodCheck(method, ["GET"]);
-      return json(200, await getMeta(db));
+      return applyPublicCache(json(200, await getMeta(db)), route, method, query);
     }
     if (route === "/stats") {
       methodCheck(method, ["GET"]);
-      return json(200, await getStats(db, query));
+      const [stats, charts] = await Promise.all([getStats(db, query), getCharts(db, query)]);
+      return applyPublicCache(json(200, { ...stats, charts }), route, method, query);
     }
     if (route === "/students") {
       methodCheck(method, ["GET"]);
-      return json(200, await listStudents(db, query));
+      return applyPublicCache(json(200, await listStudents(db, query)), route, method, query);
     }
     if (route === "/students.csv") {
       methodCheck(method, ["GET"]);
-      return await exportStudentsCsv(db, query);
+      return applyPublicCache(await exportStudentsCsv(db, query), route, method, query);
     }
     if (route === "/student") {
       methodCheck(method, ["GET"]);
-      return json(200, await getStudentDetail(db, query.key));
+      return applyPublicCache(json(200, await getStudentDetail(db, query.key)), route, method, query);
     }
     if (route === "/batches") {
       methodCheck(method, ["GET"]);
-      return json(200, await listBatches(db, query));
+      return applyPublicCache(json(200, await listBatches(db, query)), route, method, query);
     }
     if (route === "/companies") {
       methodCheck(method, ["GET"]);
-      return json(200, await listCompanies(db, query));
+      return applyPublicCache(json(200, await listCompanies(db, query)), route, method, query);
     }
     if (route === "/breakdown") {
       methodCheck(method, ["GET"]);
-      return json(200, await getBreakdown(db, query));
+      return applyPublicCache(json(200, await getBreakdown(db, query)), route, method, query);
     }
     if (route === "/charts") {
       methodCheck(method, ["GET"]);
-      return json(200, await getCharts(db, query));
+      return applyPublicCache(json(200, await getCharts(db, query)), route, method, query);
     }
     if (route === "/announcements") {
       methodCheck(method, ["GET"]);
-      return json(200, await listAnnouncements(db, query));
+      return applyPublicCache(json(200, await listAnnouncements(db, query)), route, method, query);
     }
 
     if (route === "/agent/whoami") {
@@ -138,7 +143,9 @@ export async function handler(event) {
         throw new HttpError(413, "Request body exceeds the 1 MB limit");
       }
       const body = parseJsonBody(event);
-      return json(200, await runJsonImport(db, { event, body, via: "agent", token: tok }));
+      const report = await runJsonImport(db, { event, body, via: "agent", token: tok });
+      if (report.inserted_rows > 0) await purgePlacementsCache();
+      return json(200, report);
     }
 
     if (route.startsWith("/agent/")) {
@@ -177,6 +184,7 @@ export async function handler(event) {
         dryRun,
         duplicatesMode,
       });
+      if (!dryRun && report.inserted_rows > 0) await purgePlacementsCache();
       return json(200, report);
     }
 
@@ -188,40 +196,55 @@ export async function handler(event) {
     if (route === "/admin/placements") {
       methodCheck(method, ["GET", "POST"]);
       if (method === "GET") return json(200, await listAdminPlacements(db, query));
-      return json(201, await createAdminPlacement(db, parseJsonBody(event)));
+      const created = await createAdminPlacement(db, parseJsonBody(event));
+      await purgePlacementsCache();
+      return json(201, created);
     }
 
     const placementMatch = route.match(/^\/admin\/placements\/([^/]+)$/);
     if (placementMatch) {
       methodCheck(method, ["PATCH", "DELETE"]);
       if (method === "PATCH") {
-        return json(200, await updateAdminPlacement(db, placementMatch[1], parseJsonBody(event)));
+        const updated = await updateAdminPlacement(db, placementMatch[1], parseJsonBody(event));
+        await purgePlacementsCache();
+        return json(200, updated);
       }
       await deleteAdminPlacement(db, placementMatch[1]);
+      await purgePlacementsCache();
       return noContent();
     }
 
     if (route === "/admin/announcements") {
       methodCheck(method, ["GET", "POST"]);
       if (method === "GET") return json(200, await listAnnouncements(db, query, { includeSearch: true }));
-      return json(201, await createAnnouncement(db, parseJsonBody(event)));
+      const created = await createAnnouncement(db, parseJsonBody(event));
+      await purgePlacementsCache();
+      return json(201, created);
     }
 
     const annMatch = route.match(/^\/admin\/announcements\/([^/]+)$/);
     if (annMatch) {
       methodCheck(method, ["PATCH", "DELETE"]);
       if (method === "PATCH") {
-        return json(200, await updateAnnouncement(db, annMatch[1], parseJsonBody(event)));
+        const updated = await updateAnnouncement(db, annMatch[1], parseJsonBody(event));
+        await purgePlacementsCache();
+        return json(200, updated);
       }
       await deleteAnnouncement(db, annMatch[1]);
+      await purgePlacementsCache();
       return noContent();
     }
 
     if (route === "/admin/roster") {
       methodCheck(method, ["GET", "PUT", "DELETE"]);
       if (method === "GET") return json(200, await listRoster(db));
-      if (method === "PUT") return json(200, await upsertRoster(db, parseJsonBody(event)));
+      if (method === "PUT") {
+        const saved = await upsertRoster(db, parseJsonBody(event));
+        await purgePlacementsCache();
+        return json(200, saved);
+      }
       await deleteRoster(db, query);
+      await purgePlacementsCache();
       return noContent();
     }
 
@@ -249,16 +272,20 @@ export async function handler(event) {
         const { fields, files } = parseMultipart(event);
         const upload = files.file;
         if (!upload) throw new HttpError(400, "Missing file field in multipart upload");
-        return json(200, await runWebWorkbookImport(db, {
+        const report = await runWebWorkbookImport(db, {
           buffer: upload.data,
           filename: upload.filename,
           mode: fields.mode,
           source: fields.source,
           note: fields.note,
-        }));
+        });
+        if (report.inserted_rows > 0) await purgePlacementsCache();
+        return json(200, report);
       }
       const body = parseJsonBody(event);
-      return json(200, await runJsonImport(db, { event, body, via: "web", token: null }));
+      const report = await runJsonImport(db, { event, body, via: "web", token: null });
+      if (report.inserted_rows > 0) await purgePlacementsCache();
+      return json(200, report);
     }
 
     throw new HttpError(404, "Not found");

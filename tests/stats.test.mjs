@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { callApi, event, loginAdmin, makeTestDb, seedFixture } from "./helpers.mjs";
+import { config as apiConfig } from "../netlify/functions/api.mjs";
 
 test("stats counts, package policy, empty table, roster shares, and last_updated", async () => {
   const ctx = await makeTestDb();
@@ -12,6 +13,9 @@ test("stats counts, package policy, empty table, roster shares, and last_updated
     assert.equal(empty.json.verified_compensation_count, 0);
     assert.equal(empty.json.last_updated, null);
     assert.equal(empty.json.placement_share_available, false);
+    assert.ok(empty.json.charts);
+    assert.ok(Array.isArray(empty.json.charts.over_time));
+    assert.ok(Array.isArray(empty.json.charts.pay));
 
     await seedFixture(ctx.db, [
       { enrollment_no: "00119051721", name: "A", branch: "AI-ML", batch: "2023-27", company: "Co1", comp_min_lpa: 4, comp_max_lpa: 6, comp_period: "annual", needs_check: 0, post_date: "2026-01-01" },
@@ -52,6 +56,41 @@ test("stats counts, package policy, empty table, roster shares, and last_updated
     }));
     const afterStats = await callApi(event("GET", "/stats"));
     assert.notEqual(afterStats.json.last_updated, beforeTs);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("region config and cache headers follow public vs private policy", async () => {
+  assert.deepEqual(apiConfig, { region: "sin" });
+  const ctx = await makeTestDb();
+  try {
+    const pubRoutes = ["/meta", "/stats", "/students", "/students.csv", "/batches", "/companies", "/breakdown", "/charts", "/announcements"];
+    for (const r of pubRoutes) {
+      const res = await callApi(event("GET", r));
+      assert.equal(res.status, 200, `${r} status`);
+      assert.equal(res.headers["netlify-cdn-cache-control"], "public, durable, max-age=60, stale-while-revalidate=300", `${r} cdn cache`);
+      assert.equal(res.headers["cache-control"], "public, max-age=0, must-revalidate", `${r} browser cache`);
+      assert.equal(res.headers["cache-tag"], "placements", `${r} cache tag`);
+    }
+
+    const freshRes = await callApi(event("GET", "/stats", { query: { fresh: "1" } }));
+    assert.equal(freshRes.headers["cache-control"], "no-store");
+    assert.equal(freshRes.headers["cache-tag"], undefined);
+
+    const health = await callApi(event("GET", "/health"));
+    assert.equal(health.headers["cache-control"], "no-store");
+    assert.equal(health.headers["cache-tag"], undefined);
+
+    const token = await loginAdmin();
+    const adminRoster = await callApi(event("GET", "/admin/roster", { headers: { authorization: `Bearer ${token}` } }));
+    assert.equal(adminRoster.headers["cache-control"], "no-store");
+    assert.equal(adminRoster.headers["cache-tag"], undefined);
+
+    const agentUnauth = await callApi(event("GET", "/agent/whoami"));
+    assert.equal(agentUnauth.status, 401);
+    assert.equal(agentUnauth.headers["cache-control"], "no-store");
+    assert.equal(agentUnauth.headers["cache-tag"], undefined);
   } finally {
     ctx.cleanup();
   }

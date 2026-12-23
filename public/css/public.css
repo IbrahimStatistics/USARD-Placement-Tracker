@@ -47,15 +47,21 @@
 }
 
 .filter-bar {
-  background: var(--panel);
-  backdrop-filter: blur(var(--blur-panel));
-  -webkit-backdrop-filter: blur(var(--blur-panel));
+  background: var(--panel-solid-mobile);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-panel);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .filter-bar {
+    background: var(--panel);
+    backdrop-filter: blur(var(--blur-panel));
+    -webkit-backdrop-filter: blur(var(--blur-panel));
+  }
 }
 
 .filter-grid {
@@ -121,21 +127,6 @@
   gap: var(--space-2);
 }
 
-.record-card-meta {
-  font-size: var(--text-xs);
-  color: var(--text-3);
-}
-
-.desktop-table-only {
-  display: none;
-}
-
-.mobile-cards-only {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
 .rank-list {
   display: flex;
   flex-direction: column;
@@ -183,17 +174,6 @@
   gap: var(--space-1);
 }
 
-.expand-panel {
-  margin-top: var(--space-2);
-  padding: var(--space-4);
-  background: var(--panel);
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-panel);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
 .offer-item {
   padding: var(--space-4);
   background: var(--panel-solid);
@@ -228,6 +208,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  content-visibility: auto;
+  contain-intrinsic-size: 0 100px;
 }
 
 .prose {
@@ -318,6 +300,8 @@
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 64px;
 }
 
 .students-plain-row:last-child {
@@ -427,13 +411,21 @@
   gap: var(--space-3);
   height: 100%;
   padding: var(--space-4);
-  background: var(--panel);
-  backdrop-filter: blur(var(--blur-panel));
-  -webkit-backdrop-filter: blur(var(--blur-panel));
+  background: var(--panel-solid-mobile);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-panel);
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 180px;
   transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease);
+}
+
+@media (min-width: 768px) {
+  .company-tile {
+    background: var(--panel);
+    backdrop-filter: blur(var(--blur-panel));
+    -webkit-backdrop-filter: blur(var(--blur-panel));
+  }
 }
 
 .company-tile:hover {
@@ -504,6 +496,8 @@
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 56px;
   transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease);
 }
 
@@ -596,11 +590,5 @@
   }
   .filter-bar-desktop .field-search {
     flex: 1 1 220px;
-  }
-  .desktop-table-only {
-    display: block;
-  }
-  .mobile-cards-only {
-    display: none;
   }
 }

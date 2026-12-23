@@ -13,9 +13,14 @@ export function renderOverview(root) {
   let rankingLimit = 10;
   let rankingMode = "10";
   let rankingView = "list";
+  let latestMeta = { batches: [], branches: [] };
+  let latestBatchCount = null;
   let filterCleanup = null;
   let aborted = false;
-  const controller = new AbortController();
+  let dataCtrl = null;
+  let rankCtrl = null;
+  let chartRaf = 0;
+  const metaCtrl = new AbortController();
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
@@ -54,7 +59,7 @@ export function renderOverview(root) {
       <div class="kpi-item"><span class="kpi-label">Offers</span><span class="kpi-value num">${formatNumber(stats.total_offers)}</span><span class="kpi-note">Total placement rows</span></div>
       <div class="kpi-item"><span class="kpi-label">Students placed</span><span class="kpi-value num">${formatNumber(stats.total_placed_students)}</span><span class="kpi-note">Distinct people placed</span></div>
       <div class="kpi-item"><span class="kpi-label">Companies</span><span class="kpi-value num">${formatNumber(stats.total_companies)}</span><span class="kpi-note">Distinct recruiters</span></div>
-      <div class="kpi-item"><span class="kpi-label">Batches covered</span><span class="kpi-value num" id="ov-batch-count">—</span><span class="kpi-note">Batches with recorded offers</span></div>
+      <div class="kpi-item"><span class="kpi-label">Batches covered</span><span class="kpi-value num" id="ov-batch-count">${latestBatchCount === null ? "—" : latestBatchCount}</span><span class="kpi-note">Batches with recorded offers</span></div>
       <div class="kpi-item"><span class="kpi-label">Multiple offers</span><span class="kpi-value num">${formatNumber(stats.students_with_multiple_offers)}</span><span class="kpi-note">Students with 2+ offers</span></div>
       <div class="kpi-item"><span class="kpi-label">Placement share</span><span class="kpi-value num" ${stats.placement_share_available ? "" : 'title="Roster size not configured"'}>${shareVal}</span><span class="kpi-note">${escapeHtml(shareNote)}</span></div>
     </div>`;
@@ -142,8 +147,10 @@ export function renderOverview(root) {
   }
 
   async function loadRankingFromCompanies() {
+    if (rankCtrl) rankCtrl.abort();
+    rankCtrl = new AbortController();
     try {
-      const res = await getJson("/api/companies", { batch: state.batch, limit: rankingLimit, sort: "offers_count", dir: "desc" }, controller.signal);
+      const res = await getJson("/api/companies", { batch: state.batch, limit: rankingLimit, sort: "offers_count", dir: "desc" }, rankCtrl.signal);
       if (!aborted) renderRankingContent(res.items, res.total);
     } catch (err) {
       if (!aborted && err?.name !== "AbortError") {
@@ -154,8 +161,9 @@ export function renderOverview(root) {
 
   function renderBatches(data) {
     const items = data.items || [];
+    latestBatchCount = items.filter((i) => i.batch !== null).length;
     const batchCountEl = root.querySelector("#ov-batch-count");
-    if (batchCountEl) batchCountEl.textContent = String(items.filter((i) => i.batch !== null).length);
+    if (batchCountEl) batchCountEl.textContent = String(latestBatchCount);
     const rows = items.map((b) => {
       const label = b.batch === null ? `<span class="muted">Unspecified</span>` : `<a href="/students?batch=${encodeURIComponent(b.batch)}">${escapeHtml(b.batch)}</a>`;
       const share = b.placement_share_available
@@ -183,82 +191,93 @@ export function renderOverview(root) {
     }
   }
 
-  async function loadAll(meta) {
-    updatePrintMeta();
-    const filterHost = root.querySelector("#ov-filters");
+  function renderFilterControls() {
     if (filterCleanup) filterCleanup();
     const printHref = buildHref("/print", state, defaults);
-    filterCleanup = renderFilterBar(filterHost, {
+    filterCleanup = renderFilterBar(root.querySelector("#ov-filters"), {
       state,
-      meta,
+      meta: latestMeta,
       fields: { batch: true, branch: true },
       actionsHtml: `<a class="btn btn-sm" href="${printHref}">Print placed students</a>`,
-      onChange: (patch) => { state = patchState(state, patch, defaults); loadAll(meta); },
-      onClear: () => { state = patchState(state, { batch: "", branch: "" }, defaults); loadAll(meta); },
+      onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); loadData(); },
+      onClear: () => { state = patchState(state, { batch: "", branch: "" }, defaults); renderFilterControls(); loadData(); },
     });
+  }
+
+  function loadData() {
+    if (dataCtrl) dataCtrl.abort();
+    if (rankCtrl) rankCtrl.abort();
+    if (chartRaf) cancelAnimationFrame(chartRaf);
+    dataCtrl = new AbortController();
+    const { signal } = dataCtrl;
+    latestBatchCount = null;
+    updatePrintMeta();
 
     const params = { batch: state.batch, branch: state.branch };
-    const [statsR, batchesR, breakdownR, chartsR] = await Promise.allSettled([
-      getJson("/api/stats", params, controller.signal),
-      getJson("/api/batches", { branch: state.branch }, controller.signal),
-      getJson("/api/breakdown", params, controller.signal),
-      getJson("/api/charts", params, controller.signal),
-    ]);
-    if (aborted) return;
-
-    if (statsR.status === "fulfilled") {
-      renderKpis(statsR.value);
-      renderPackages(statsR.value);
-      renderRankingContent(statsR.value.by_company.slice(0, 10), statsR.value.by_company.length);
-      renderRecent(statsR.value);
-    } else {
-      root.querySelector("#ov-kpis").innerHTML = errorStateHtml({ message: statsR.reason?.detail || "Stats failed", retryId: "all" });
+    getJson("/api/stats", params, signal).then((stats) => {
+      if (aborted || signal.aborted) return;
+      renderKpis(stats);
+      renderPackages(stats);
+      if (rankingView === "table") loadRankingFromCompanies();
+      else renderRankingContent(stats.by_company.slice(0, rankingLimit), stats.by_company.length);
+      renderRecent(stats);
+      chartRaf = requestAnimationFrame(() => {
+        if (aborted || signal.aborted) return;
+        const box = root.querySelector("#ov-charts");
+        if (stats.charts) {
+          box.innerHTML = `<div class="panel-head"><h2 class="section-title">Trends and distributions</h2></div><div id="ov-charts-inner"></div>`;
+          renderAllCharts(box.querySelector("#ov-charts-inner"), stats.charts);
+        } else {
+          box.innerHTML = errorStateHtml({ message: "Charts unavailable", retryId: "all" });
+        }
+      });
+    }).catch((err) => {
+      if (aborted || err?.name === "AbortError") return;
+      root.querySelector("#ov-kpis").innerHTML = errorStateHtml({ message: err?.detail || "Stats failed", retryId: "all" });
       root.querySelector("#ov-packages").innerHTML = "";
-    }
+    });
 
-    if (batchesR.status === "fulfilled") renderBatches(batchesR.value);
-    else root.querySelector("#ov-batches").innerHTML = errorStateHtml({ message: batchesR.reason?.detail || "Batches failed", retryId: "all" });
+    getJson("/api/batches", { branch: state.branch }, signal).then((data) => {
+      if (!aborted && !signal.aborted) renderBatches(data);
+    }).catch((err) => {
+      if (!aborted && err?.name !== "AbortError") {
+        root.querySelector("#ov-batches").innerHTML = errorStateHtml({ message: err?.detail || "Batches failed", retryId: "all" });
+      }
+    });
 
-    if (breakdownR.status === "fulfilled") {
-      root.querySelector("#ov-grid-students").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: breakdownR.value.items, mode: "students", caption: "Distinct students placed by branch and batch" })}`;
-      root.querySelector("#ov-grid-percent").innerHTML = `<div class="panel-head"><h2 class="section-title">Placement percentage grid</h2><span class="muted" style="font-size:var(--text-sm)">Placed distinct students divided by total branch students</span></div>${renderMatrixTable({ items: breakdownR.value.items, mode: "percent", caption: "Placement percentage by branch and batch" })}`;
-    } else {
-      root.querySelector("#ov-grid-students").innerHTML = errorStateHtml({ message: breakdownR.reason?.detail || "Breakdown failed", retryId: "all" });
+    getJson("/api/breakdown", params, signal).then((data) => {
+      if (aborted || signal.aborted) return;
+      root.querySelector("#ov-grid-students").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch" })}`;
+      root.querySelector("#ov-grid-percent").innerHTML = `<div class="panel-head"><h2 class="section-title">Placement percentage grid</h2><span class="muted" style="font-size:var(--text-sm)">Placed distinct students divided by total branch students</span></div>${renderMatrixTable({ items: data.items, mode: "percent", caption: "Placement percentage by branch and batch" })}`;
+    }).catch((err) => {
+      if (aborted || err?.name === "AbortError") return;
+      root.querySelector("#ov-grid-students").innerHTML = errorStateHtml({ message: err?.detail || "Breakdown failed", retryId: "all" });
       root.querySelector("#ov-grid-percent").innerHTML = "";
-    }
-
-    if (chartsR.status === "fulfilled") {
-      const box = root.querySelector("#ov-charts");
-      box.innerHTML = `<div class="panel-head"><h2 class="section-title">Trends and distributions</h2></div><div id="ov-charts-inner"></div>`;
-      renderAllCharts(box.querySelector("#ov-charts-inner"), chartsR.value);
-    } else {
-      root.querySelector("#ov-charts").innerHTML = errorStateHtml({ message: chartsR.reason?.detail || "Charts failed", retryId: "all" });
-    }
+    });
   }
 
   root.addEventListener("click", (e) => {
     const retry = e.target.closest("[data-retry]");
     if (retry) {
       if (retry.getAttribute("data-retry") === "rank") loadRankingFromCompanies();
-      else init();
+      else loadData();
     }
   });
 
-  async function init() {
-    try {
-      const meta = await getJson("/api/meta", null, controller.signal);
-      if (!aborted) await loadAll(meta);
-    } catch (err) {
-      if (!aborted && err?.name !== "AbortError") {
-        root.querySelector("#ov-kpis").innerHTML = errorStateHtml({ message: err.detail || "Could not load metadata", retryId: "all" });
-      }
-    }
-  }
-  init();
+  renderFilterControls();
+  loadData();
+  getJson("/api/meta", null, metaCtrl.signal).then((meta) => {
+    if (aborted) return;
+    latestMeta = meta;
+    renderFilterControls();
+  }).catch(() => { /* keep empty filter options */ });
 
   return () => {
     aborted = true;
-    controller.abort();
+    if (chartRaf) cancelAnimationFrame(chartRaf);
+    metaCtrl.abort();
+    if (dataCtrl) dataCtrl.abort();
+    if (rankCtrl) rankCtrl.abort();
     if (filterCleanup) filterCleanup();
   };
 }

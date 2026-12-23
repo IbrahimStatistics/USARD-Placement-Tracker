@@ -72,7 +72,9 @@ async function handleFailure(res, isAuthScoped) {
 }
 
 async function request(method, path, { params, body, formData, blob = false, signal } = {}) {
-  const url = buildUrl(path, params);
+  const isAdminPage = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
+  const reqParams = method === "GET" && isAdminPage ? { ...params, fresh: "1" } : params;
+  const url = buildUrl(path, reqParams);
   const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
   const init = {
     method,
