@@ -114,7 +114,11 @@ export async function listStudents(db, query = {}) {
   const { limit, offset } = clampPagination(query);
   const { cte, args, orderBy } = buildStudentsCte(query);
   const [countRow, rows] = await Promise.all([
-    queryOne(db, `${cte} SELECT COUNT(*) AS total FROM ranked WHERE rn = 1`, args),
+    queryOne(
+      db,
+      `${cte} SELECT COUNT(*) AS total_offers, SUM(CASE WHEN rn = 1 THEN 1 ELSE 0 END) AS total_students FROM ranked`,
+      args
+    ),
     queryAll(
       db,
       `${cte} SELECT
@@ -126,9 +130,13 @@ export async function listStudents(db, query = {}) {
       [...args, limit, offset]
     ),
   ]);
+  const totalStudents = Number(countRow?.total_students || 0);
+  const totalOffers = Number(countRow?.total_offers || 0);
   return {
     items: rows.map(mapStudentRow),
-    total: Number(countRow?.total || 0),
+    total: totalStudents,
+    total_students: totalStudents,
+    total_offers: totalOffers,
     limit,
     offset,
   };

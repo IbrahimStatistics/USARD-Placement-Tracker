@@ -24,6 +24,7 @@ export function renderStudents(root) {
       <p class="print-only-meta" id="st-print-meta"></p>
     </div>
     <div id="st-filters"></div>
+    <p id="st-count" class="students-count-line muted num" aria-live="polite" hidden></p>
     <div id="st-results" aria-live="polite"></div>
     <div id="st-pages"></div>
   `;
@@ -102,8 +103,10 @@ export function renderStudents(root) {
     const printMeta = root.querySelector("#st-print-meta");
     if (printMeta) printMeta.textContent = `Filters: ${formatActiveFilters(state)} | Printed: ${formatDate(new Date().toISOString().slice(0, 10))}`;
 
+    const countEl = root.querySelector("#st-count");
     const items = data.items || [];
     if (items.length === 0) {
+      if (countEl) { countEl.hidden = true; countEl.textContent = ""; }
       const msg = state.q ? `No students match "${state.q}". Clear filters to see all placed students.` : "No students match the selected filters.";
       resEl.innerHTML = emptyStateHtml({ title: "Nothing matches", message: msg, actionLabel: "Clear filters", actionId: "clear" });
       resEl.querySelector('[data-empty-action="clear"]')?.addEventListener("click", () => {
@@ -113,6 +116,13 @@ export function renderStudents(root) {
       });
       root.querySelector("#st-pages").innerHTML = "";
       return;
+    }
+
+    if (countEl) {
+      const stuCount = Number(data.total_students ?? data.total ?? items.length);
+      const offCount = Number(data.total_offers ?? stuCount);
+      countEl.textContent = `${stuCount} ${stuCount === 1 ? "student" : "students"}, ${offCount} ${offCount === 1 ? "offer" : "offers"}`;
+      countEl.hidden = false;
     }
 
     const head = `<tr>

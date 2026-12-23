@@ -32,11 +32,12 @@ export async function listCompanies(db, query = {}) {
   const orderBy = `${nullGuard}${sortExpr} ${dir}, lower(trim(company)) ASC`;
   const sk = studentKeySql();
 
-  const [countRow, rows] = await Promise.all([
+  const [countRow, rows, roleRows] = await Promise.all([
     queryOne(db, `SELECT COUNT(DISTINCT lower(trim(company))) AS total FROM placements ${where}`, args),
     queryAll(
       db,
       `SELECT
+         lower(trim(company)) AS co_key,
          MIN(company) AS company,
          COUNT(*) AS offers_count,
          COUNT(DISTINCT ${sk}) AS students_count,
@@ -50,7 +51,22 @@ export async function listCompanies(db, query = {}) {
        LIMIT ? OFFSET ?`,
       [...args, limit, offset]
     ),
+    queryAll(
+      db,
+      `SELECT lower(trim(company)) AS co_key, MIN(role) AS role
+       FROM placements
+       ${where ? `${where} AND` : "WHERE"} role IS NOT NULL AND trim(role) <> ''
+       GROUP BY lower(trim(company)), lower(trim(role))
+       ORDER BY lower(trim(role)) ASC`,
+      args
+    ),
   ]);
+
+  const rolesByCo = new Map();
+  for (const rr of roleRows) {
+    if (!rolesByCo.has(rr.co_key)) rolesByCo.set(rr.co_key, []);
+    rolesByCo.get(rr.co_key).push(rr.role);
+  }
 
   return {
     items: rows.map((r) => ({
@@ -58,6 +74,7 @@ export async function listCompanies(db, query = {}) {
       offers_count: Number(r.offers_count),
       students_count: Number(r.students_count),
       roles_count: Number(r.roles_count),
+      roles: rolesByCo.get(r.co_key) || [],
       first_post_date: r.first_post_date || null,
       latest_post_date: r.latest_post_date || null,
       batches: r.batches_csv

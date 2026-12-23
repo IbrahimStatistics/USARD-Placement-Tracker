@@ -2,22 +2,32 @@ import { getJson } from "../api.js";
 import { escapeHtml, formatDash, formatDate } from "../format.js";
 import { patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
-import { openDialog, openStudentDialog } from "../components/dialog.js";
+import { openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
-import { renderMatrixTable, skeletonRowsHtml, sortableHeaderHtml, wireSortButtons } from "../components/table.js";
+import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
+import { renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
+
+const SORT_ITEMS = [
+  { value: "offers_count", label: "Offers" },
+  { value: "students_count", label: "Students" },
+  { value: "latest_post_date", label: "Latest date" },
+  { value: "company", label: "Name" },
+];
 
 export function renderCompanies(root) {
   const defaults = { sort: "offers_count", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
   let meta = { batches: [] };
   let filterCleanup = null;
+  let offSortPills = null;
   let activeCtrl = null;
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
     <div class="page-header"><h1 class="page-title">Companies</h1></div>
     <div id="co-filters"></div>
+    <div class="company-sort-bar" id="co-sort-bar"></div>
     <section id="co-drill-host"></section>
     <div id="co-results" aria-live="polite"></div>
     <div id="co-pages"></div>
@@ -30,7 +40,7 @@ export function renderCompanies(root) {
       state: { ...state, company: "" },
       meta,
       fields: { search: true, searchPlaceholder: "Search company name", batch: true },
-      actionsHtml: `<button type="button" class="pill pill-btn" data-action="show-all" aria-pressed="${state.limit === 100 ? "true" : "false"}">Show up to 100</button>`,
+      actionsHtml: `<button type="button" class="chip-btn" data-action="show-all" aria-pressed="${state.limit === 100 ? "true" : "false"}">Show up to 100</button>`,
       onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); loadList(); loadMatrix(); },
       onClear: () => { state = patchState(state, { q: "", batch: "", company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
     });
@@ -44,35 +54,46 @@ export function renderCompanies(root) {
     }
   }
 
-  async function renderDrilldown(companyName) {
+  function renderSortBar() {
+    if (offSortPills) offSortPills();
+    const host = root.querySelector("#co-sort-bar");
+    host.innerHTML = [
+      pillGroupHtml({ name: "sort", label: "Sort", items: SORT_ITEMS, selected: state.sort, hideAll: true, allowDeselect: false }),
+      pillGroupHtml({ name: "dir", label: "Order", items: [{ value: "desc", label: "Descending" }, { value: "asc", label: "Ascending" }], selected: state.dir, hideAll: true, allowDeselect: false }),
+    ].join("");
+    offSortPills = wirePillGroups(host, (name, val) => {
+      if (name === "sort") {
+        const nextDir = val === "company" ? "asc" : "desc";
+        state = patchState(state, { sort: val, dir: nextDir, page: 1 }, defaults);
+      } else {
+        state = patchState(state, { dir: val, page: 1 }, defaults);
+      }
+      renderSortBar();
+      loadList();
+    });
+  }
+
+  async function renderDrilldown(companyName, onAfterClose = null) {
     const host = root.querySelector("#co-drill-host");
     if (!companyName) { host.innerHTML = ""; return; }
-    const isPhone = window.innerWidth < 640;
 
-    const inner = document.createElement("div");
-    inner.innerHTML = `<p class="muted">Loading students placed at ${escapeHtml(companyName)}…</p>`;
-    const closeFn = () => {
+    host.innerHTML = `<div class="expand-panel" role="region" aria-label="Students placed at ${escapeHtml(companyName)}">
+      <div class="panel-head" style="margin-bottom:0">
+        <h2 class="section-title">${escapeHtml(companyName)}</h2>
+        <div class="filter-actions">
+          <a class="btn btn-sm" href="/students?company=${encodeURIComponent(companyName)}">Open in Students</a>
+          <button type="button" class="btn btn-sm" data-close-drill>Close</button>
+        </div>
+      </div>
+      <div id="co-drill-body"><p class="muted">Loading students placed at ${escapeHtml(companyName)}…</p></div>
+    </div>`;
+    host.querySelector("[data-close-drill]").addEventListener("click", () => {
       state = patchState(state, { company: "" }, defaults);
       host.innerHTML = "";
-    };
+      if (typeof onAfterClose === "function") onAfterClose();
+    });
 
-    if (isPhone) {
-      openDialog({ title: companyName, contentEl: inner, onClose: closeFn });
-    } else {
-      host.innerHTML = `<div class="expand-panel">
-        <div class="panel-head" style="margin-bottom:0">
-          <h2 class="section-title">${escapeHtml(companyName)}</h2>
-          <div class="filter-actions">
-            <a class="btn btn-sm" href="/students?company=${encodeURIComponent(companyName)}">Open in Students</a>
-            <button type="button" class="btn btn-sm" data-close-drill>Close</button>
-          </div>
-        </div>
-        <div id="co-drill-body"></div>
-      </div>`;
-      host.querySelector("[data-close-drill]").addEventListener("click", closeFn);
-      host.querySelector("#co-drill-body").appendChild(inner);
-    }
-
+    const inner = host.querySelector("#co-drill-body");
     try {
       const data = await getJson("/api/students", { company: companyName, limit: 25 });
       const rows = (data.items || []).map((s) => `<tr>
@@ -96,7 +117,14 @@ export function renderCompanies(root) {
     }
   }
 
-  function renderRows(data) {
+  function roleChipsHtml(roles) {
+    if (!Array.isArray(roles) || roles.length === 0) return `<span class="muted" style="font-size:var(--text-xs)">Role not stated</span>`;
+    const visible = roles.slice(0, 2).map((r) => `<span class="pill">${escapeHtml(r)}</span>`).join("");
+    const extra = roles.length > 2 ? `<span class="pill num">+${roles.length - 2}</span>` : "";
+    return `${visible}${extra}`;
+  }
+
+  function renderTiles(data) {
     const resEl = root.querySelector("#co-results");
     const items = data.items || [];
     if (items.length === 0) {
@@ -105,68 +133,47 @@ export function renderCompanies(root) {
       return;
     }
 
-    const head = `<tr>
-      ${sortableHeaderHtml({ key: "company", label: "Company", currentSort: state.sort, currentDir: state.dir })}
-      ${sortableHeaderHtml({ key: "offers_count", label: "Offers", currentSort: state.sort, currentDir: state.dir, align: "right" })}
-      ${sortableHeaderHtml({ key: "students_count", label: "Students", currentSort: state.sort, currentDir: state.dir, align: "right" })}
-      <th class="col-num">Roles</th>
-      <th>Batches</th>
-      <th>First post</th>
-      ${sortableHeaderHtml({ key: "latest_post_date", label: "Latest post", currentSort: state.sort, currentDir: state.dir })}
-      <th>Placed</th>
-    </tr>`;
-
-    const trs = items.map((c) => {
-      const chips = (c.batches || []).map((b) => `<a class="badge" href="/students?batch=${encodeURIComponent(b)}">${escapeHtml(b)}</a>`).join(" ");
-      const active = state.company && state.company.toLowerCase() === c.company.toLowerCase();
-      return `<tr>
-        <td><a href="/students?company=${encodeURIComponent(c.company)}"><strong>${escapeHtml(c.company)}</strong></a></td>
-        <td class="col-num">${c.offers_count}</td>
-        <td class="col-num">${c.students_count}</td>
-        <td class="col-num">${c.roles_count}</td>
-        <td><div class="chip-list">${chips || '<span class="muted">—</span>'}</div></td>
-        <td class="num">${formatDash(formatDate(c.first_post_date))}</td>
-        <td class="num">${formatDash(formatDate(c.latest_post_date))}</td>
-        <td><button type="button" class="btn btn-sm" data-select-company="${escapeHtml(c.company)}" aria-expanded="${active ? "true" : "false"}">${active ? "Hide" : "Show"}</button></td>
-      </tr>`;
-    }).join("");
-
-    const cards = items.map((c) => {
-      const chips = (c.batches || []).map((b) => `<a class="badge" href="/students?batch=${encodeURIComponent(b)}">${escapeHtml(b)}</a>`).join(" ");
-      return `<article class="record-card">
-        <div class="record-card-top">
-          <a href="/students?company=${encodeURIComponent(c.company)}"><strong>${escapeHtml(c.company)}</strong></a>
-          <button type="button" class="btn btn-sm" data-select-company="${escapeHtml(c.company)}">Students</button>
+    const tiles = items.map((c) => {
+      const active = Boolean(state.company && state.company.toLowerCase() === c.company.toLowerCase());
+      const batchChips = (c.batches || []).map((b) => `<a class="badge" href="/students?batch=${encodeURIComponent(b)}">${escapeHtml(b)}</a>`).join("");
+      const latest = formatDate(c.latest_post_date);
+      const stuLabel = c.students_count === 1 ? "student" : "students";
+      return `<article class="company-tile${active ? " is-selected" : ""}" role="button" tabindex="0" data-select-company="${escapeHtml(c.company)}" aria-expanded="${active ? "true" : "false"}">
+        <h2 class="company-tile-title" title="${escapeHtml(c.company)}">${escapeHtml(c.company)}</h2>
+        <div class="company-tile-counts">
+          <div class="company-tile-offers"><span class="company-tile-num num">${c.offers_count}</span><span class="muted" style="font-size:var(--text-sm)">offers</span></div>
+          <div class="text-2 num" style="font-size:var(--text-sm)">${c.students_count} ${stuLabel}</div>
         </div>
-        <div class="record-card-meta num">${c.offers_count} offers · ${c.students_count} students · ${c.roles_count} roles</div>
-        <div class="chip-list">${chips}</div>
-        <div class="record-card-meta num">First: ${escapeHtml(formatDate(c.first_post_date) || "—")} · Latest: ${escapeHtml(formatDate(c.latest_post_date) || "—")}</div>
+        <div class="chip-list">${roleChipsHtml(c.roles)}</div>
+        <div class="chip-list">${batchChips || '<span class="muted">—</span>'}</div>
+        <div class="company-tile-foot num">${latest ? escapeHtml(latest) : "—"}</div>
       </article>`;
     }).join("");
 
-    resEl.innerHTML = `
-      <div class="desktop-table-only table-wrap"><table class="data-table"><thead>${head}</thead><tbody>${trs}</tbody></table></div>
-      <div class="mobile-cards-only">${cards}</div>`;
+    resEl.innerHTML = `<div class="company-tiles-grid">${tiles}</div>`;
 
-    wireSortButtons(resEl, state.sort, state.dir, (sort, dir) => {
-      state = patchState(state, { sort, dir, page: 1 }, defaults);
-      loadList();
-    });
-
-    for (const btn of resEl.querySelectorAll("[data-select-company]")) {
-      btn.addEventListener("click", () => {
-        const name = btn.getAttribute("data-select-company");
-        const next = state.company === name ? "" : name;
+    for (const tile of resEl.querySelectorAll("[data-select-company]")) {
+      const toggle = () => {
+        const name = tile.getAttribute("data-select-company");
+        const next = state.company && state.company.toLowerCase() === name.toLowerCase() ? "" : name;
         state = patchState(state, { company: next }, defaults);
-        renderDrilldown(next);
-        renderRows(data);
+        renderDrilldown(next, () => renderTiles(data));
+        renderTiles(data);
+      };
+      tile.addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;
+        toggle();
+      });
+      tile.addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === " ") && !e.target.closest("a")) {
+          e.preventDefault();
+          toggle();
+        }
       });
     }
 
     renderPagination(root.querySelector("#co-pages"), {
-      total: data.total,
-      page: state.page,
-      limit: state.limit,
+      total: data.total, page: state.page, limit: state.limit,
       onPage: (page) => { state = patchState(state, { page }, defaults); loadList(); },
       onLimit: (limit) => { state = patchState(state, { limit, page: 1 }, defaults); loadList(); },
     });
@@ -175,13 +182,13 @@ export function renderCompanies(root) {
   async function loadList() {
     if (activeCtrl) activeCtrl.abort();
     activeCtrl = new AbortController();
-    root.querySelector("#co-results").innerHTML = `<div class="desktop-table-only table-wrap"><table class="data-table"><tbody>${skeletonRowsHtml(8, 6)}</tbody></table></div>`;
+    root.querySelector("#co-results").innerHTML = `<div class="company-tiles-grid">${skeletonCardsHtml(6)}</div>`;
     try {
       const data = await getJson("/api/companies", {
         q: state.q, batch: state.batch, sort: state.sort, dir: state.dir,
         limit: state.limit, offset: (state.page - 1) * state.limit,
       }, activeCtrl.signal);
-      renderRows(data);
+      renderTiles(data);
     } catch (err) {
       if (err?.name === "AbortError") return;
       root.querySelector("#co-results").innerHTML = errorStateHtml({ message: err.detail || "Failed to load companies." });
@@ -201,13 +208,15 @@ export function renderCompanies(root) {
   (async () => {
     try { meta = await getJson("/api/meta"); } catch { /* ignore */ }
     renderFilterControls();
+    renderSortBar();
     loadList();
     loadMatrix();
-    if (state.company) renderDrilldown(state.company);
+    if (state.company) renderDrilldown(state.company, () => loadList());
   })();
 
   return () => {
     if (activeCtrl) activeCtrl.abort();
     if (filterCleanup) filterCleanup();
+    if (offSortPills) offSortPills();
   };
 }
