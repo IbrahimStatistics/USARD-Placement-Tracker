@@ -666,3 +666,67 @@
     flex: 1 1 220px;
   }
 }
+
+/* Timeline: placement chronology */
+.timeline-drives {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.timeline-drive {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--hairline);
+}
+
+.timeline-drive:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.timeline-drive-head {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.timeline-drive-head a {
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.timeline-drive-head a:hover {
+  text-decoration: underline;
+}
+
+.timeline-drive-names {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.name-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--hairline-strong);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.name-btn:hover {
+  color: var(--accent-text);
+}
+
+.name-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

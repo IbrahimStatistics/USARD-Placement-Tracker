@@ -31,6 +31,7 @@ const PUBLIC_CACHE_ROUTES = new Set([
   "/breakdown",
   "/charts",
   "/announcements",
+  "/timeline",
 ]);
 
 export const PUBLIC_CACHE_HEADERS = {

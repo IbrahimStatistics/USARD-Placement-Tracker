@@ -28,6 +28,7 @@ import { listCompanies } from "./lib/companies.mjs";
 import { listBatches } from "./lib/batches.mjs";
 import { getBreakdown } from "./lib/breakdown.mjs";
 import { getCharts } from "./lib/charts.mjs";
+import { getPlacementTimeline } from "./lib/timeline.mjs";
 import {
   createAnnouncement,
   deleteAnnouncement,
@@ -122,6 +123,10 @@ export async function handler(event) {
     if (route === "/announcements") {
       methodCheck(method, ["GET"]);
       return applyPublicCache(json(200, await listAnnouncements(db, query)), route, method, query);
+    }
+    if (route === "/timeline") {
+      methodCheck(method, ["GET"]);
+      return applyPublicCache(json(200, await getPlacementTimeline(db)), route, method, query);
     }
 
     if (route === "/agent/whoami") {

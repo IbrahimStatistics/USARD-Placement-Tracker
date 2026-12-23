@@ -1,0 +1,470 @@
+diff --git a/netlify/functions/api.mjs b/netlify/functions/api.mjs
+index 9044bdd..0790674 100644
+--- a/netlify/functions/api.mjs
++++ b/netlify/functions/api.mjs
+@@ -28,6 +28,7 @@ import { listCompanies } from "./lib/companies.mjs";
+ import { listBatches } from "./lib/batches.mjs";
+ import { getBreakdown } from "./lib/breakdown.mjs";
+ import { getCharts } from "./lib/charts.mjs";
++import { getPlacementTimeline } from "./lib/timeline.mjs";
+ import {
+   createAnnouncement,
+   deleteAnnouncement,
+@@ -123,6 +124,10 @@ export async function handler(event) {
+       methodCheck(method, ["GET"]);
+       return applyPublicCache(json(200, await listAnnouncements(db, query)), route, method, query);
+     }
++    if (route === "/timeline") {
++      methodCheck(method, ["GET"]);
++      return applyPublicCache(json(200, await getPlacementTimeline(db)), route, method, query);
++    }
+ 
+     if (route === "/agent/whoami") {
+       if (method !== "GET") {
+diff --git a/netlify/functions/lib/http.mjs b/netlify/functions/lib/http.mjs
+index 29c8e17..874ecc1 100644
+--- a/netlify/functions/lib/http.mjs
++++ b/netlify/functions/lib/http.mjs
+@@ -31,6 +31,7 @@ const PUBLIC_CACHE_ROUTES = new Set([
+   "/breakdown",
+   "/charts",
+   "/announcements",
++  "/timeline",
+ ]);
+ 
+ export const PUBLIC_CACHE_HEADERS = {
+diff --git a/netlify/functions/lib/timeline.mjs b/netlify/functions/lib/timeline.mjs
+new file mode 100644
+index 0000000..15ba68c
+--- /dev/null
++++ b/netlify/functions/lib/timeline.mjs
+@@ -0,0 +1,93 @@
++import { queryAll } from "./db.mjs";
++import { studentKeySql } from "./identity.mjs";
++
++function compareText(a, b) {
++  return String(a).localeCompare(String(b), "en", { sensitivity: "base" });
++}
++
++/**
++ * The placement chronology: every drive, grouped by its post date, newest first.
++ * Month-only dates are stored as the first of the month with date_is_approximate = 1,
++ * so they sort to the start of their month without any special casing here.
++ */
++export async function getPlacementTimeline(db) {
++  const rows = await queryAll(
++    db,
++    `SELECT p.post_date           AS post_date,
++            p.date_is_approximate AS date_is_approximate,
++            p.company             AS company,
++            p.name                AS name,
++            p.enrollment_no       AS enrollment_no,
++            p.branch              AS branch,
++            ${studentKeySql("p.enrollment_no", "p.name")} AS student_key
++       FROM placements p
++      WHERE p.post_date IS NOT NULL AND trim(p.post_date) <> ''
++      ORDER BY p.post_date DESC,
++               lower(trim(p.company)) ASC,
++               lower(trim(p.name)) ASC`
++  );
++
++  const groups = new Map();
++  const companyKeys = new Set();
++  const studentKeys = new Set();
++
++  for (const row of rows) {
++    const date = row.post_date;
++    const companyKey = String(row.company).trim().toLowerCase();
++    companyKeys.add(companyKey);
++    studentKeys.add(row.student_key);
++
++    let group = groups.get(date);
++    if (!group) {
++      group = {
++        date,
++        is_approximate: Number(row.date_is_approximate) === 1 ? 1 : 0,
++        drives: new Map(),
++      };
++      groups.set(date, group);
++    }
++
++    let drive = group.drives.get(companyKey);
++    if (!drive) {
++      drive = {
++        company: String(row.company).trim(),
++        branches: new Set(),
++        seen: new Set(),
++        students: [],
++      };
++      group.drives.set(companyKey, drive);
++    }
++
++    if (row.branch) drive.branches.add(String(row.branch).trim());
++    if (!drive.seen.has(row.student_key)) {
++      drive.seen.add(row.student_key);
++      drive.students.push({
++        name: row.name,
++        enrollment_no: row.enrollment_no,
++        student_key: row.student_key,
++      });
++    }
++  }
++
++  const outGroups = [];
++  for (const group of groups.values()) {
++    const drives = [...group.drives.values()]
++      .map((drive) => ({
++        company: drive.company,
++        students_count: drive.students.length,
++        branches: [...drive.branches].sort(compareText),
++        students: drive.students,
++      }))
++      .sort((a, b) => b.students_count - a.students_count || compareText(a.company, b.company));
++    outGroups.push({ date: group.date, is_approximate: group.is_approximate, drives });
++  }
++
++  return {
++    totals: {
++      companies: companyKeys.size,
++      offers: rows.length,
++      students: studentKeys.size,
++    },
++    groups: outGroups,
++  };
++}
+diff --git a/public/css/public.css b/public/css/public.css
+index 77f2cb3..5d963b7 100644
+--- a/public/css/public.css
++++ b/public/css/public.css
+@@ -666,3 +666,67 @@
+     flex: 1 1 220px;
+   }
+ }
++
++/* Timeline: placement chronology */
++.timeline-drives {
++  display: flex;
++  flex-direction: column;
++  gap: var(--space-2);
++  list-style: none;
++  padding: 0;
++  margin: 0;
++}
++
++.timeline-drive {
++  padding-top: var(--space-2);
++  border-top: 1px solid var(--hairline);
++}
++
++.timeline-drive:first-child {
++  padding-top: 0;
++  border-top: 0;
++}
++
++.timeline-drive-head {
++  margin: 0;
++  font-size: var(--text-sm);
++  color: var(--text-2);
++}
++
++.timeline-drive-head a {
++  color: var(--accent-text);
++  font-weight: 600;
++  text-decoration: none;
++}
++
++.timeline-drive-head a:hover {
++  text-decoration: underline;
++}
++
++.timeline-drive-names {
++  margin: 2px 0 0;
++  font-size: var(--text-sm);
++  line-height: 1.6;
++}
++
++.name-btn {
++  background: none;
++  border: 0;
++  padding: 0;
++  font: inherit;
++  color: var(--text);
++  text-decoration: underline;
++  text-decoration-color: var(--hairline-strong);
++  text-underline-offset: 2px;
++  cursor: pointer;
++}
++
++.name-btn:hover {
++  color: var(--accent-text);
++}
++
++.name-btn:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++  border-radius: 4px;
++}
+diff --git a/public/js/pages/timeline.js b/public/js/pages/timeline.js
+index f61d135..d91fb7f 100644
+--- a/public/js/pages/timeline.js
++++ b/public/js/pages/timeline.js
+@@ -1,69 +1,167 @@
+ import { getJson } from "../api.js";
+-import { escapeHtml, formatDate } from "../format.js";
++import { escapeHtml, formatDate, formatNumber } from "../format.js";
+ import { patchState, readState } from "../state.js";
+ import { renderPagination } from "../components/pagination.js";
++import { openStudentDialog } from "../components/dialog.js";
+ import { skeletonCardsHtml } from "../components/table.js";
+ import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
+ 
++const VIEWS = ["placements", "announcements"];
++
++function plural(count, one, many) {
++  return `${formatNumber(count)} ${count === 1 ? one : many}`;
++}
++
++function driveHtml(drive) {
++  const companyHref = `/companies?company=${encodeURIComponent(drive.company)}`;
++  const branches = drive.branches.length ? ` · ${drive.branches.map((b) => escapeHtml(b)).join(", ")}` : "";
++  const names = drive.students
++    .map(
++      (s) =>
++        `<button type="button" class="name-btn" data-student-key="${escapeHtml(s.student_key)}">${escapeHtml(s.name)}</button>`
++    )
++    .join(", ");
++  return `<li class="timeline-drive">
++      <p class="timeline-drive-head"><a href="${companyHref}">${escapeHtml(drive.company)}</a> · ${plural(drive.students_count, "student", "students")}${branches}</p>
++      <p class="timeline-drive-names text-2">${names}</p>
++    </li>`;
++}
++
++function placementsHtml(data) {
++  const groups = data.groups || [];
++  if (groups.length === 0) {
++    return emptyStateHtml({
++      title: "No placements recorded yet",
++      message: "Placements appear here as soon as the first workbook is imported.",
++    });
++  }
++  const totals = data.totals || {};
++  const summary = `<p class="muted" style="font-size:var(--text-sm)">${formatNumber(totals.companies || 0)} companies · ${formatNumber(totals.offers || 0)} offers · ${formatNumber(totals.students || 0)} students</p>`;
++  const list = groups
++    .map((group) => {
++      const dt = formatDate(group.date, group.is_approximate);
++      return `<li class="timeline-item">
++        <div class="record-card-top"><h2 class="sub-title num">${escapeHtml(dt)}</h2></div>
++        <ul class="timeline-drives">${group.drives.map(driveHtml).join("")}</ul>
++      </li>`;
++    })
++    .join("");
++  return `${summary}<ol class="timeline-list">${list}</ol>`;
++}
++
++function announcementsHtml(items) {
++  if (items.length === 0) {
++    return emptyStateHtml({
++      title: "No announcements yet",
++      message: "Announcements published by the cell appear here once they are added.",
++    });
++  }
++  return `<ol class="timeline-list">${items
++    .map((a) => {
++      const dt = formatDate(a.published_on, a.date_is_approximate);
++      const batchChip = a.batch
++        ? `<a class="badge" href="/students?batch=${encodeURIComponent(a.batch)}">${escapeHtml(a.batch)}</a>`
++        : "";
++      return `<li class="timeline-item">
++        <div class="record-card-top">
++          <h2 class="sub-title">${escapeHtml(a.title)}</h2>
++          <div class="chip-list">
++            ${batchChip}
++            <span class="badge num">${escapeHtml(dt)}</span>
++          </div>
++        </div>
++        <p class="text-2" style="white-space:pre-line">${escapeHtml(a.body)}</p>
++      </li>`;
++    })
++    .join("")}</ol>`;
++}
++
+ export function renderTimeline(root) {
+-  const defaults = { limit: 25 };
++  const defaults = { view: "placements", limit: 25 };
+   let state = readState(window.location.search, defaults);
++  if (!VIEWS.includes(state.view)) {
++    state = patchState(state, { view: "placements" }, defaults);
++  }
+   const controller = new AbortController();
+ 
+   root.className = "container page-main";
+   root.innerHTML = `
+     <div class="page-header">
+       <h1 class="page-title">Timeline</h1>
+-      <p class="muted" style="font-size:var(--text-sm)">Announcements published by the college Training and Placement Cell, newest first. Month-only dates appear as mm-yyyy.</p>
++      <p class="muted" style="font-size:var(--text-sm)">Every placement drive, newest first. Month-only dates appear as mm-yyyy.</p>
++    </div>
++    <div class="pill-group" style="margin-bottom:var(--space-4)">
++      <div class="pill-group-row" role="group" aria-label="Timeline view">
++        <button type="button" class="chip-btn" data-tl-view="placements" aria-pressed="false">Placements</button>
++        <button type="button" class="chip-btn" data-tl-view="announcements" aria-pressed="false">Announcements</button>
++      </div>
+     </div>
+     <div id="tl-list">${skeletonCardsHtml(4)}</div>
+     <div id="tl-pages"></div>
+   `;
+ 
++  const listEl = root.querySelector("#tl-list");
++  const pagesEl = root.querySelector("#tl-pages");
++  const viewButtons = [...root.querySelectorAll("[data-tl-view]")];
++
++  function syncToggle() {
++    for (const btn of viewButtons) {
++      btn.setAttribute("aria-pressed", btn.getAttribute("data-tl-view") === state.view ? "true" : "false");
++    }
++  }
++
++  async function loadPlacements() {
++    const data = await getJson("/api/timeline", {}, controller.signal);
++    listEl.innerHTML = placementsHtml(data);
++    pagesEl.innerHTML = "";
++  }
++
++  async function loadAnnouncements() {
++    const data = await getJson(
++      "/api/announcements",
++      { limit: state.limit, offset: (state.page - 1) * state.limit },
++      controller.signal
++    );
++    listEl.innerHTML = announcementsHtml(data.items || []);
++    renderPagination(pagesEl, {
++      total: data.total,
++      page: state.page,
++      limit: state.limit,
++      onPage: (page) => {
++        state = patchState(state, { page }, defaults);
++        load();
++      },
++    });
++  }
++
+   async function load() {
++    syncToggle();
+     try {
+-      const data = await getJson("/api/announcements", {
+-        batch: state.batch,
+-        limit: state.limit,
+-        offset: (state.page - 1) * state.limit,
+-      }, controller.signal);
+-      const items = data.items || [];
+-      if (items.length === 0) {
+-        root.querySelector("#tl-list").innerHTML = emptyStateHtml({
+-          title: "No announcements yet",
+-          message: "Placement Cell timeline updates will appear here once published.",
+-        });
+-        root.querySelector("#tl-pages").innerHTML = "";
+-        return;
+-      }
+-      root.querySelector("#tl-list").innerHTML = `<ol class="timeline-list">${items.map((a) => {
+-        const dt = formatDate(a.published_on, a.date_is_approximate);
+-        const batchChip = a.batch ? `<a class="badge" href="/students?batch=${encodeURIComponent(a.batch)}">${escapeHtml(a.batch)}</a>` : "";
+-        return `<li class="timeline-item">
+-          <div class="record-card-top">
+-            <h2 class="sub-title">${escapeHtml(a.title)}</h2>
+-            <div class="chip-list">
+-              ${batchChip}
+-              <span class="badge num">${escapeHtml(dt)}</span>
+-            </div>
+-          </div>
+-          <p class="text-2" style="white-space:pre-line">${escapeHtml(a.body)}</p>
+-        </li>`;
+-      }).join("")}</ol>`;
+-
+-      renderPagination(root.querySelector("#tl-pages"), {
+-        total: data.total,
+-        page: state.page,
+-        limit: state.limit,
+-        onPage: (page) => { state = patchState(state, { page }, defaults); load(); },
+-      });
++      if (state.view === "announcements") await loadAnnouncements();
++      else await loadPlacements();
+     } catch (err) {
+       if (err?.name === "AbortError") return;
+-      root.querySelector("#tl-list").innerHTML = errorStateHtml({ message: err.detail || "Unable to load announcements." });
+-      root.querySelector("[data-retry]")?.addEventListener("click", () => load());
++      listEl.innerHTML = errorStateHtml({ message: err.detail || "Unable to load the timeline." });
++      pagesEl.innerHTML = "";
++      listEl.querySelector("[data-retry]")?.addEventListener("click", () => load());
+     }
+   }
+ 
++  for (const btn of viewButtons) {
++    btn.addEventListener("click", () => {
++      const next = btn.getAttribute("data-tl-view");
++      if (next === state.view) return;
++      state = patchState(state, { view: next, page: 1 }, defaults);
++      listEl.innerHTML = skeletonCardsHtml(4);
++      load();
++    });
++  }
++
++  listEl.addEventListener("click", (event) => {
++    const btn = event.target.closest("[data-student-key]");
++    if (btn) openStudentDialog(btn.getAttribute("data-student-key"), btn);
++  });
++
+   load();
+   return () => controller.abort();
+ }
+diff --git a/tests/timeline.test.mjs b/tests/timeline.test.mjs
+new file mode 100644
+index 0000000..24039cd
+--- /dev/null
++++ b/tests/timeline.test.mjs
+@@ -0,0 +1,46 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { callApi, event, makeTestDb, seedFixture } from "./helpers.mjs";
++
++test("placement timeline groups by date, newest first, and counts distinct students", async () => {
++  const ctx = await makeTestDb();
++  try {
++    const empty = await callApi(event("GET", "/timeline"));
++    assert.equal(empty.status, 200);
++    assert.deepEqual(empty.json.groups, []);
++    assert.deepEqual(empty.json.totals, { companies: 0, offers: 0, students: 0 });
++
++    await seedFixture(ctx.db, [
++      { enrollment_no: "00000000001", name: "Aman Kumar", branch: "IIoT", batch: "2023-27", company: "Fujitec", post_date: "2026-12-22" },
++      { enrollment_no: "00000000002", name: "Ansh Kumar", branch: "IIoT", batch: "2023-27", company: "Fujitec", post_date: "2026-12-22" },
++      { enrollment_no: null, name: "Zara Khan", branch: "AI-ML", batch: "2023-27", company: "Acme", post_date: "2026-12-22" },
++      { enrollment_no: "00000000001", name: "Aman Kumar", branch: "IIoT", batch: "2023-27", company: "Fujitec", post_date: "2026-12-22", role: "Second role" },
++      { enrollment_no: "00000000001", name: "Aman Kumar", branch: "IIoT", batch: "2023-27", company: "BigCo", post_date: "2026-12-01", date_is_approximate: 1 },
++      { enrollment_no: "00000000001", name: "Aman Kumar", branch: "IIoT", batch: "2023-27", company: "Fujitec", post_date: "2026-11-15" },
++    ]);
++
++    const res = await callApi(event("GET", "/timeline"));
++    assert.equal(res.status, 200);
++
++    const dates = res.json.groups.map((g) => g.date);
++    assert.deepEqual(dates, ["2026-12-22", "2026-12-01", "2026-11-15"]);
++    assert.equal(res.json.groups[1].is_approximate, 1);
++    assert.equal(res.json.groups[0].is_approximate, 0);
++
++    const [fujitec, acme] = res.json.groups[0].drives;
++    assert.equal(fujitec.company, "Fujitec");
++    assert.equal(fujitec.students_count, 2, "two offers for the same student at one company count once");
++    assert.deepEqual(fujitec.branches, ["IIoT"]);
++    assert.equal(fujitec.students.length, 2);
++    assert.equal(acme.company, "Acme");
++    assert.equal(acme.students_count, 1);
++    assert.equal(acme.students[0].student_key, "name:zara khan");
++
++    assert.deepEqual(res.json.totals, { companies: 3, offers: 6, students: 3 });
++
++    const headers = res.headers || {};
++    assert.match(String(headers["cache-control"] || ""), /public/);
++  } finally {
++    ctx.cleanup();
++  }
++});
