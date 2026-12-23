@@ -730,3 +730,81 @@
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+/* Timeline: the spine */
+.tl-spine {
+  position: relative;
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0 0 0 28px;
+}
+
+.tl-spine::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--hairline);
+}
+
+.tl-node {
+  position: relative;
+  padding-bottom: var(--space-6);
+}
+
+.tl-node:last-child {
+  padding-bottom: 0;
+}
+
+.tl-dot {
+  position: absolute;
+  left: -25px;
+  top: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--panel-solid);
+  border: 2px solid var(--hairline-strong);
+}
+
+.tl-node:first-child .tl-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.tl-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tl-date {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+@media (max-width: 767px) {
+  .tl-spine {
+    padding-left: 22px;
+  }
+  .tl-spine::before {
+    left: 4px;
+  }
+  .tl-dot {
+    left: -21px;
+    top: 5px;
+    width: 9px;
+    height: 9px;
+  }
+  .tl-node {
+    padding-bottom: var(--space-5);
+  }
+  .tl-date {
+    font-size: var(--text-base);
+  }
+}

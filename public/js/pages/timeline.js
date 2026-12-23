@@ -40,13 +40,16 @@ function placementsHtml(data) {
   const list = groups
     .map((group) => {
       const dt = formatDate(group.date, group.is_approximate);
-      return `<li class="timeline-item">
-        <div class="record-card-top"><h2 class="sub-title num">${escapeHtml(dt)}</h2></div>
-        <ul class="timeline-drives">${group.drives.map(driveHtml).join("")}</ul>
+      return `<li class="tl-node">
+        <span class="tl-dot" aria-hidden="true"></span>
+        <div class="tl-node-body">
+          <h2 class="tl-date num">${escapeHtml(dt)}</h2>
+          <ul class="timeline-drives">${group.drives.map(driveHtml).join("")}</ul>
+        </div>
       </li>`;
     })
     .join("");
-  return `${summary}<ol class="timeline-list">${list}</ol>`;
+  return `${summary}<ol class="tl-spine">${list}</ol>`;
 }
 
 function announcementsHtml(items) {
