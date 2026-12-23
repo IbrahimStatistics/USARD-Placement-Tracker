@@ -161,3 +161,41 @@ export function kpiItemHtml({ key, label, finalText, note, accent = false, title
     <span class="kpi-note">${note}</span>
   </div>`;
 }
+
+export function staggerList(container, selector, { max = 12, stepMs = 18 } = {}) {
+  if (!container || prefersReducedMotion()) return;
+  const nodes = [...container.querySelectorAll(selector)];
+  if (nodes.length === 0 || nodes.length > 100) return;
+  const limit = Math.min(nodes.length, max);
+  for (let i = 0; i < limit; i++) {
+    nodes[i].style.setProperty("--stagger-delay", `${i * stepMs}ms`);
+    nodes[i].classList.remove("is-stagger-in");
+  }
+  void container.offsetWidth;
+  for (let i = 0; i < limit; i++) {
+    nodes[i].classList.add("is-stagger-in");
+  }
+}
+
+export function observeReveal(container, selector, { max = 12, stepMs = 18 } = {}) {
+  if (!container) return () => {};
+  const nodes = [...container.querySelectorAll(selector)].slice(0, max);
+  if (nodes.length === 0) return () => {};
+  if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
+    for (const el of nodes) el.classList.add("is-revealed");
+    return () => {};
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("is-revealed");
+      io.unobserve(entry.target);
+    }
+  }, { threshold: 0.08 });
+  nodes.forEach((el, idx) => {
+    el.classList.add("reveal-item");
+    el.style.setProperty("--stagger-delay", `${idx * stepMs}ms`);
+    io.observe(el);
+  });
+  return () => io.disconnect();
+}

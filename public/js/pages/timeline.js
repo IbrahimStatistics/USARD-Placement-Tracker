@@ -1,11 +1,12 @@
 import { getJson } from "../api.js";
 import { escapeHtml, formatDate, formatNumber, formatScopeLine } from "../format.js";
-import { CURRENT_BATCH, patchState, readState } from "../state.js";
+import { CURRENT_BATCH, hrefWith, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { renderPagination } from "../components/pagination.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { skeletonCardsHtml } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
+import { fadeIn, observeReveal } from "../components/motion.js";
 
 const VIEWS = ["placements", "announcements"];
 
@@ -13,8 +14,8 @@ function plural(count, one, many) {
   return `${formatNumber(count)} ${count === 1 ? one : many}`;
 }
 
-function driveHtml(drive) {
-  const companyHref = `/companies?company=${encodeURIComponent(drive.company)}`;
+function driveHtml(drive, state = {}) {
+  const companyHref = hrefWith("/companies", state, {}, { company: drive.company });
   const branches = drive.branches.length ? ` · ${drive.branches.map((b) => escapeHtml(b)).join(", ")}` : "";
   const names = drive.students
     .map(
@@ -23,7 +24,7 @@ function driveHtml(drive) {
     )
     .join(", ");
   return `<li class="timeline-drive">
-      <p class="timeline-drive-head"><a href="${companyHref}">${escapeHtml(drive.company)}</a> · ${plural(drive.students_count, "student", "students")}${branches}</p>
+      <p class="timeline-drive-head"><a href="${escapeHtml(companyHref)}">${escapeHtml(drive.company)}</a> · ${plural(drive.students_count, "student", "students")}${branches}</p>
       <p class="timeline-drive-names text-2">${names}</p>
     </li>`;
 }
@@ -40,18 +41,18 @@ function periodOf(isoDate) {
   return { year, month: MONTH_NAMES[monthIndex] || "" };
 }
 
-function dateNodeHtml(group) {
+function dateNodeHtml(group, state = {}) {
   const dt = formatDate(group.date, group.is_approximate);
   return `<li class="tl-node tl-node--date">
         <span class="tl-dot" aria-hidden="true"></span>
         <div class="tl-node-body">
           <h4 class="tl-date num">${escapeHtml(dt)}</h4>
-          <ul class="timeline-drives">${group.drives.map(driveHtml).join("")}</ul>
+          <ul class="timeline-drives">${group.drives.map((d) => driveHtml(d, state)).join("")}</ul>
         </div>
       </li>`;
 }
 
-function placementsHtml(data, hasFilter = false) {
+function placementsHtml(data, hasFilter = false, state = {}) {
   const groups = data.groups || [];
   if (groups.length === 0) {
     return emptyStateHtml(hasFilter
@@ -80,13 +81,13 @@ function placementsHtml(data, hasFilter = false) {
         <div class="tl-node-body"><h3 class="tl-period tl-period--month">${escapeHtml(month)}</h3></div>
       </li>`);
     }
-    parts.push(dateNodeHtml(group));
+    parts.push(dateNodeHtml(group, state));
   }
 
   return `${summary}<ol class="tl-spine">${parts.join("")}</ol>`;
 }
 
-function announcementsHtml(items) {
+function announcementsHtml(items, state = {}) {
   if (items.length === 0) {
     return emptyStateHtml({
       title: "No announcements yet",
@@ -97,7 +98,7 @@ function announcementsHtml(items) {
     .map((a) => {
       const dt = formatDate(a.published_on, a.date_is_approximate);
       const batchChip = a.batch
-        ? `<a class="badge" href="/students?batch=${encodeURIComponent(a.batch)}">${escapeHtml(a.batch)}</a>`
+        ? `<a class="badge" href="${escapeHtml(hrefWith("/students", state, {}, { batch: a.batch }))}">${escapeHtml(a.batch)}</a>`
         : "";
       return `<li class="timeline-item">
         <div class="record-card-top">
@@ -121,6 +122,7 @@ export function renderTimeline(root) {
   }
   let meta = { batches: [], branches: [] };
   let filterCleanup = null;
+  let revealCleanup = null;
   const controller = new AbortController();
   const metaCtrl = new AbortController();
 
@@ -170,8 +172,11 @@ export function renderTimeline(root) {
 
   async function loadPlacements() {
     const data = await getJson("/api/timeline", { batch: state.batch, branch: state.branch }, controller.signal);
-    listEl.innerHTML = placementsHtml(data, Boolean(state.batch || state.branch));
+    listEl.innerHTML = placementsHtml(data, Boolean(state.batch || state.branch), state);
     pagesEl.innerHTML = "";
+    fadeIn(listEl);
+    if (revealCleanup) revealCleanup();
+    revealCleanup = observeReveal(listEl, ".tl-node--date", { max: 12 });
   }
 
   async function loadAnnouncements() {
@@ -180,7 +185,10 @@ export function renderTimeline(root) {
       { limit: state.limit, offset: (state.page - 1) * state.limit },
       controller.signal
     );
-    listEl.innerHTML = announcementsHtml(data.items || []);
+    listEl.innerHTML = announcementsHtml(data.items || [], state);
+    fadeIn(listEl);
+    if (revealCleanup) revealCleanup();
+    revealCleanup = observeReveal(listEl, ".timeline-item", { max: 12 });
     renderPagination(pagesEl, {
       total: data.total,
       page: state.page,
@@ -231,6 +239,7 @@ export function renderTimeline(root) {
   return () => {
     controller.abort();
     metaCtrl.abort();
+    if (revealCleanup) revealCleanup();
     if (filterCleanup) filterCleanup();
   };
 }

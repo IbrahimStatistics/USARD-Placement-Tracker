@@ -1,4 +1,5 @@
 import { escapeHtml, formatDash, formatDate, formatPercent } from "../format.js";
+import { hrefWith } from "../state.js";
 
 export function skeletonRowsHtml(colCount, rowCount = 6) {
   const rows = [];
@@ -72,7 +73,7 @@ export function patchKeyedList(container, items, keyFn, htmlFn, sigMap, keyAttr 
   }
 }
 
-export function renderMatrixTable({ items, mode, caption }) {
+export function renderMatrixTable({ items, mode, caption, state = {} }) {
   const batches = [...new Set(items.map((i) => i.batch ?? null))].sort((a, b) => {
     if (a === null) return 1;
     if (b === null) return -1;
@@ -88,14 +89,14 @@ export function renderMatrixTable({ items, mode, caption }) {
 
   const headCols = batches.map((b) => {
     if (b === null) return `<th scope="col" class="col-num"><span class="muted">Unspecified</span></th>`;
-    return `<th scope="col" class="col-num"><a href="/students?batch=${encodeURIComponent(b)}">${escapeHtml(b)}</a></th>`;
+    return `<th scope="col" class="col-num"><a href="${escapeHtml(hrefWith("/students", state, {}, { batch: b }))}">${escapeHtml(b)}</a></th>`;
   }).join("");
 
   const bodyRows = branches.map((br) => {
     let rowTotal = 0;
     const brLabel = br === null
       ? `<span class="muted">Unspecified</span>`
-      : `<a href="/students?branch=${encodeURIComponent(br)}">${escapeHtml(br)}</a>`;
+      : `<a href="${escapeHtml(hrefWith("/students", state, {}, { branch: br }))}">${escapeHtml(br)}</a>`;
     const cells = batches.map((b) => {
       const rec = map.get(`${br ?? "__NULL__"}|${b ?? "__NULL__"}`);
       if (!rec) return `<td class="col-num"><span class="muted" aria-label="None">—</span></td>`;
@@ -107,7 +108,7 @@ export function renderMatrixTable({ items, mode, caption }) {
         return `<td class="col-num">${escapeHtml(rec.placement_share_percentage)}%</td>`;
       }
       if (br !== null && b !== null) {
-        return `<td class="col-num"><a class="matrix-cell-link" href="/students?branch=${encodeURIComponent(br)}&batch=${encodeURIComponent(b)}">${rec.students}</a></td>`;
+        return `<td class="col-num"><a class="matrix-cell-link" href="${escapeHtml(hrefWith("/students", state, {}, { branch: br, batch: b }))}">${rec.students}</a></td>`;
       }
       return `<td class="col-num">${rec.students}</td>`;
     }).join("");
@@ -171,21 +172,21 @@ export function studentPlainRowHtml(s) {
   </button>`;
 }
 
-export function rankingBodyHtml(rows, view) {
+export function rankingBodyHtml(rows, view, state = {}) {
   if (rows.length === 0) return `<p class="muted">No companies match this selection.</p>`;
   if (view === "list") {
     const maxOffers = Math.max(...rows.map((r) => r.offers_count), 1);
     return `<ol class="rank-list">${rows.map((c, idx) => {
       const pct = Math.max(2, (c.offers_count / maxOffers) * 100);
-      return `<li class="rank-item"><span class="muted num">${idx + 1}</span><div><a href="/companies?company=${encodeURIComponent(c.company)}"><strong>${escapeHtml(c.company)}</strong></a><div class="rank-bar-track"><div class="rank-bar-fill" style="width:${pct.toFixed(1)}%"></div></div></div><span class="num">${c.offers_count} <span class="muted">(${c.students_count})</span></span></li>`;
+      return `<li class="rank-item"><span class="muted num">${idx + 1}</span><div><a href="${escapeHtml(hrefWith("/companies", state, {}, { company: c.company }))}"><strong>${escapeHtml(c.company)}</strong></a><div class="rank-bar-track"><div class="rank-bar-fill" style="width:${pct.toFixed(1)}%"></div></div></div><span class="num">${c.offers_count} <span class="muted">(${c.students_count})</span></span></li>`;
     }).join("")}</ol>`;
   }
-  return `<div class="table-wrap"><table class="data-table"><thead><tr><th class="col-num">#</th><th>Company</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Roles</th><th>First post</th><th>Latest post</th></tr></thead><tbody>${rows.map((c, idx) => `<tr><td class="col-num">${idx + 1}</td><td><a href="/companies?company=${encodeURIComponent(c.company)}">${escapeHtml(c.company)}</a></td><td class="col-num">${c.offers_count}</td><td class="col-num">${c.students_count}</td><td class="col-num">${c.roles_count}</td><td class="num">${formatDash(formatDate(c.first_post_date))}</td><td class="num">${formatDash(formatDate(c.latest_post_date))}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="data-table"><thead><tr><th class="col-num">#</th><th>Company</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Roles</th><th>First post</th><th>Latest post</th></tr></thead><tbody>${rows.map((c, idx) => `<tr><td class="col-num">${idx + 1}</td><td><a href="${escapeHtml(hrefWith("/companies", state, {}, { company: c.company }))}">${escapeHtml(c.company)}</a></td><td class="col-num">${c.offers_count}</td><td class="col-num">${c.students_count}</td><td class="col-num">${c.roles_count}</td><td class="num">${formatDash(formatDate(c.first_post_date))}</td><td class="num">${formatDash(formatDate(c.latest_post_date))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
-export function batchesTableHtml(items) {
+export function batchesTableHtml(items, state = {}) {
   const rows = items.map((b) => {
-    const label = b.batch === null ? `<span class="muted">Unspecified</span>` : `<a href="/students?batch=${encodeURIComponent(b.batch)}">${escapeHtml(b.batch)}</a>`;
+    const label = b.batch === null ? `<span class="muted">Unspecified</span>` : `<a href="${escapeHtml(hrefWith("/students", state, {}, { batch: b.batch }))}">${escapeHtml(b.batch)}</a>`;
     const share = b.placement_share_available
       ? formatPercent(b.placement_share_percentage)
       : `<span class="muted" title="Roster size not configured" aria-label="Roster size not configured">—</span>`;

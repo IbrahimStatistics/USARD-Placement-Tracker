@@ -4,14 +4,16 @@ import { pillGroupHtml, wirePillGroups } from "./pills.js";
 import { mountCompanyCombobox } from "./combobox.js";
 
 let pendingFocusSelector = null;
+let searchDebounceTimer = null;
+let activeSearchEmit = null;
 
-function buildFieldsHtml({ state, meta, fields }) {
+function buildFieldsHtml({ state, meta, fields, inputId = "flt-q" }) {
   const parts = [];
   if (fields.search) {
     const ph = fields.searchPlaceholder || "Name, enrollment, company, role";
     parts.push(`<div class="field field-search">
-      <label class="field-label" for="flt-q">Search</label>
-      <input class="input" id="flt-q" name="q" type="search" maxlength="120" placeholder="${escapeHtml(ph)}" value="${escapeHtml(state.q)}">
+      <label class="field-label" for="${inputId}">Search</label>
+      <input class="input" id="${inputId}" name="q" type="search" maxlength="120" placeholder="${escapeHtml(ph)}" value="${escapeHtml(state.q)}">
     </div>`);
   }
   if (fields.company) {
@@ -56,10 +58,15 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
     ? `<button type="button" class="btn btn-sm" data-action="clear">Clear filters</button>`
     : "";
 
+  const prevActive = document.activeElement;
+  const restoreSearch = prevActive && prevActive.id === "flt-q" && container.contains(prevActive)
+    ? { value: prevActive.value, start: prevActive.selectionStart, end: prevActive.selectionEnd }
+    : null;
+
   const barClass = mobileSheet ? "filter-bar filter-bar-desktop" : "filter-bar";
   container.innerHTML = `
     <div class="${barClass}" role="region" aria-label="Filters">
-      <div class="filter-grid">${buildFieldsHtml({ state, meta, fields })}</div>
+      <div class="filter-grid">${buildFieldsHtml({ state, meta, fields, inputId: "flt-q" })}</div>
       <div class="filter-actions">
         ${multiToggleHtml}
         ${clearHtml}
@@ -69,15 +76,22 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
     ${mobileSheet ? `<button type="button" class="mobile-filter-fab no-print" data-action="open-filters" aria-label="Open filters${activeCount ? `, ${activeCount} active` : ""}">Filters${activeCount ? ` (${activeCount})` : ""}</button>` : ""}
   `;
 
-  let debounceTimer = null;
   const cleanups = [];
 
   function wireControls(rootEl, emit, currentState, isDesktopBar = false) {
     const qInput = rootEl.querySelector('[name="q"]');
     if (qInput) {
       qInput.addEventListener("input", () => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => emit({ q: qInput.value.trim() }), 300);
+        activeSearchEmit = isDesktopBar ? emit : null;
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+          if (isDesktopBar) {
+            const live = document.getElementById("flt-q");
+            if (live && live.isConnected && activeSearchEmit) activeSearchEmit({ q: live.value.trim() });
+          } else if (qInput.isConnected) {
+            emit({ q: qInput.value.trim() });
+          }
+        }, 300);
       });
     }
     const pillOff = wirePillGroups(rootEl, (name, val) => emit({ [name]: val }));
@@ -113,7 +127,16 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
 
   wireControls(container.querySelector(".filter-bar"), onChange, state, true);
 
-  if (pendingFocusSelector) {
+  if (restoreSearch) {
+    const nextInput = container.querySelector("#flt-q");
+    if (nextInput) {
+      nextInput.value = restoreSearch.value;
+      nextInput.focus({ preventScroll: true });
+      if (typeof restoreSearch.start === "number" && typeof restoreSearch.end === "number") {
+        try { nextInput.setSelectionRange(restoreSearch.start, restoreSearch.end); } catch { /* ignore */ }
+      }
+    }
+  } else if (pendingFocusSelector) {
     const sel = pendingFocusSelector;
     pendingFocusSelector = null;
     container.querySelector(sel)?.focus();
@@ -124,7 +147,7 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
     fab.addEventListener("click", () => {
       const sheetBody = document.createElement("div");
       sheetBody.innerHTML = `
-        <div class="filter-grid">${buildFieldsHtml({ state, meta, fields })}</div>
+        <div class="filter-grid">${buildFieldsHtml({ state, meta, fields, inputId: "flt-q-sheet" })}</div>
         <div class="filter-actions" style="margin-top: var(--space-3)">
           ${multiToggleHtml}
           ${clearHtml}
@@ -157,7 +180,6 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
   }
 
   return () => {
-    clearTimeout(debounceTimer);
     while (cleanups.length > 0) {
       try { cleanups.pop()(); } catch { /* ignore */ }
     }

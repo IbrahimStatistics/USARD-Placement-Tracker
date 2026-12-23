@@ -1,6 +1,6 @@
 import { getJson } from "../api.js";
 import { escapeHtml, formatDash, formatDate, formatScopeLine } from "../format.js";
-import { CURRENT_BATCH, patchState, readState } from "../state.js";
+import { CURRENT_BATCH, hrefWith, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openDialog, openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
@@ -63,7 +63,13 @@ export function renderCompanies(root) {
       defaults,
       fields: { search: true, searchPlaceholder: "Search company name", batch: true },
       actionsHtml: `<button type="button" class="chip-btn" data-action="show-all" aria-pressed="${state.limit === 100 ? "true" : "false"}">Show up to 100</button>`,
-      onChange: (patch) => { state = patchState(state, { ...patch, company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
+      onChange: (patch) => {
+        const qOnly = Object.keys(patch).length === 1 && "q" in patch;
+        state = patchState(state, { ...patch, company: "" }, defaults);
+        if (!qOnly) renderFilterControls();
+        loadList();
+        if (!qOnly) loadMatrix();
+      },
       onClear: () => { state = patchState(state, { q: "", batch: CURRENT_BATCH, company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
     });
     root.querySelector('[data-action="show-all"]')?.addEventListener("click", () => {
@@ -111,7 +117,7 @@ export function renderCompanies(root) {
     subHeader.innerHTML = `
       <p class="muted num" data-co-summary style="font-size:var(--text-sm)">${summaryObj ? escapeHtml(formatSummary(summaryObj)) : "Loading summary…"}</p>
       <div class="filter-actions">
-        <a class="btn btn-sm" href="/students?company=${encodeURIComponent(displayName)}">View all in Students</a>
+        <a class="btn btn-sm" href="${escapeHtml(hrefWith("/students", state, {}, { company: displayName }))}">View all in Students</a>
         <button type="button" class="btn btn-sm" data-co-copy>Copy link</button>
       </div>
     `;
@@ -270,7 +276,7 @@ export function renderCompanies(root) {
     }
 
     const tiles = lastItems.map((c) => {
-      const batchChips = (c.batches || []).map((b) => `<a class="badge" href="/students?batch=${encodeURIComponent(b)}">${escapeHtml(b)}</a>`).join("");
+      const batchChips = (c.batches || []).map((b) => `<a class="badge" href="${escapeHtml(hrefWith("/students", state, {}, { batch: b }))}">${escapeHtml(b)}</a>`).join("");
       const latest = formatDate(c.latest_post_date);
       const stuLabel = c.students_count === 1 ? "student" : "students";
       return `<article class="company-tile" role="button" tabindex="0" aria-haspopup="dialog" data-select-company="${escapeHtml(c.company)}">
@@ -329,7 +335,7 @@ export function renderCompanies(root) {
       if (signal.aborted) return;
       hasLoadedOnce = true;
       renderTiles(data);
-      if (isFilterReload) fadeIn(resEl);
+      fadeIn(resEl);
       if (!deepLinkHandled && initialDeepLinkCompany) {
         deepLinkHandled = true;
         const matchedTile = [...root.querySelectorAll("[data-select-company]")].find(
@@ -352,7 +358,7 @@ export function renderCompanies(root) {
     matrixCtrl = new AbortController();
     try {
       const data = await getJson("/api/breakdown", { batch: state.batch }, matrixCtrl.signal);
-      root.querySelector("#co-matrix").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch" })}`;
+      root.querySelector("#co-matrix").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch", state })}`;
     } catch (err) {
       if (err?.name === "AbortError") return;
       root.querySelector("#co-matrix").innerHTML = errorStateHtml({ message: err.detail || "Failed to load breakdown." });

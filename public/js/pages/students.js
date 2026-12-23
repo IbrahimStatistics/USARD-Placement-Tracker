@@ -7,7 +7,7 @@ import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
 import { patchKeyedList, skeletonRowsHtml, sortableHeaderHtml, studentPlainRowHtml, studentTrHtml, wireSortButtons } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
-import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, resetProgress } from "../components/motion.js";
+import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, resetProgress, staggerList } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
 
 const PHONE_SORT_ITEMS = [
@@ -60,7 +60,12 @@ export function renderStudents(root) {
       defaults,
       fields: { search: true, batch: true, branch: true, company: true, offerType: true, multiOnly: true },
       actionsHtml,
-      onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); loadList(); },
+      onChange: (patch) => {
+        const qOnly = Object.keys(patch).length === 1 && "q" in patch;
+        state = patchState(state, patch, defaults);
+        if (!qOnly) renderFilterControls();
+        loadList();
+      },
       onClear: () => {
         state = patchState(state, { q: "", batch: CURRENT_BATCH, branch: "", company: "", offer_type: "", multi_only: false }, defaults);
         renderFilterControls();
@@ -229,7 +234,10 @@ export function renderStudents(root) {
       ]);
       if (signal.aborted) return;
       renderRows(data);
-      if (isFilterReload) { fadeIn(resEl); if (!countEl.hidden) fadeIn(countEl); }
+      fadeIn(resEl);
+      if (!countEl.hidden) fadeIn(countEl);
+      staggerList(resEl, "#st-tbody tr");
+      staggerList(resEl, "#st-plain-list .students-plain-row");
     } catch (err) {
       if (err?.name === "AbortError") return;
       resEl.classList.remove("is-fading-out");

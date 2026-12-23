@@ -92,6 +92,21 @@
   fill: var(--chart-bar-muted);
 }
 
+.chart-bar-draw {
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.chart-bar-draw.is-drawn {
+  transform: scaleX(1);
+}
+
+.chart-line-draw {
+  transition: stroke-dashoffset var(--dur-3) var(--ease-out);
+}
+
 .chart-grid-line {
   stroke: var(--chart-grid);
   stroke-width: 1;

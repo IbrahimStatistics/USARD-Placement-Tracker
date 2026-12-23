@@ -1,3 +1,33 @@
+import { prefersReducedMotion } from "../components/motion.js";
+
+function prepChartDrawIn(svg) {
+  const bars = [...svg.querySelectorAll(".chart-bar-accent, .chart-bar-muted")];
+  const lines = [...svg.querySelectorAll(".chart-line")];
+  if (bars.length === 0 && lines.length === 0) return;
+  if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
+    return;
+  }
+  for (const b of bars) b.classList.add("chart-bar-draw");
+  for (const line of lines) {
+    try {
+      const len = line.getTotalLength();
+      line.style.strokeDasharray = `${len}`;
+      line.style.strokeDashoffset = `${len}`;
+      line.classList.add("chart-line-draw");
+    } catch { /* ignore */ }
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      for (const b of bars) b.classList.add("is-drawn");
+      for (const line of lines) line.style.strokeDashoffset = "0";
+      io.unobserve(svg);
+      io.disconnect();
+    }
+  }, { threshold: 0.15 });
+  io.observe(svg);
+}
+
 export function wireChartInteractions(container, { onFilter } = {}) {
   const wraps = container.querySelectorAll(".chart-svg-wrap");
 
@@ -17,6 +47,7 @@ export function wireChartInteractions(container, { onFilter } = {}) {
 
     const crosshair = svg.querySelector(".chart-crosshair");
     marks.forEach((m, idx) => m.setAttribute("tabindex", idx === 0 ? "0" : "-1"));
+    prepChartDrawIn(svg);
 
     function hideTooltip() {
       tooltip.hidden = true;

@@ -38,13 +38,22 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease), opacity var(--duration) var(--ease);
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--row-hover);
-  border-color: var(--text-3);
-  text-decoration: none;
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--row-hover);
+    border-color: var(--text-3);
+    text-decoration: none;
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-hover);
+  }
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: 120ms;
 }
 
 .btn:disabled {
@@ -107,12 +116,21 @@
   min-height: var(--control-h);
   padding: 0 var(--space-4);
   cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease), border-color var(--duration) var(--ease);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
-.pill-btn:hover {
-  border-color: var(--hairline-strong);
-  color: var(--text);
+@media (hover: hover) {
+  .pill-btn:hover {
+    border-color: var(--hairline-strong);
+    color: var(--text);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-hover);
+  }
+}
+
+.pill-btn:active {
+  transform: scale(0.98);
+  transition-duration: 120ms;
 }
 
 .pill-btn[aria-pressed="true"], .pill-btn.is-active {
@@ -197,12 +215,21 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease), color var(--duration) var(--ease);
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
-.chip-btn:hover {
-  background: var(--row-hover);
-  color: var(--text);
+@media (hover: hover) {
+  .chip-btn:hover {
+    background: var(--row-hover);
+    color: var(--text);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-hover);
+  }
+}
+
+.chip-btn:active {
+  transform: scale(0.98);
+  transition-duration: 120ms;
 }
 
 .chip-btn[aria-pressed="true"] {
@@ -468,10 +495,20 @@
   font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
-.sort-btn:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .sort-btn:hover {
+    color: var(--text);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-hover);
+  }
+}
+
+.sort-btn:active {
+  transform: scale(0.98);
+  transition-duration: 120ms;
 }
 
 .sort-indicator {
@@ -578,6 +615,16 @@ th[aria-sort="descending"] .sort-indicator {
   align-items: flex-end;
   justify-content: center;
   padding: 0;
+  opacity: 0;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.dialog-backdrop.is-open {
+  opacity: 1;
+}
+
+.dialog-backdrop.is-closing {
+  opacity: 0;
 }
 
 .dialog-surface {
@@ -593,6 +640,19 @@ th[aria-sort="descending"] .sort-indicator {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+.dialog-backdrop.is-open .dialog-surface {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.dialog-backdrop.is-closing .dialog-surface {
+  opacity: 0;
+  transform: scale(0.98);
 }
 
 .dialog-head {

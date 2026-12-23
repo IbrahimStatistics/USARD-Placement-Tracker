@@ -1,6 +1,6 @@
 import { getJson } from "../api.js";
 import { escapeHtml, formatActiveFilters, formatDash, formatDate, formatDateTimeAsDate, formatLpa, formatNumber, formatPercent, formatRelativeAge, formatScopeLine } from "../format.js";
-import { CURRENT_BATCH, buildHref, patchState, readState } from "../state.js";
+import { CURRENT_BATCH, buildHref, hrefWith, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
@@ -84,7 +84,7 @@ export function renderOverview(root) {
     host.innerHTML = `<span class="newest-label">Newest</span><div class="newest-list">${items.map((r) => {
       const dt = formatDate(r.post_date, r.date_is_approximate) || "—";
       const age = formatRelativeAge(r.post_date, r.date_is_approximate);
-      return `<a class="newest-item" href="/companies?company=${encodeURIComponent(r.company)}"><span class="newest-item-co">${escapeHtml(r.company)}</span><span class="newest-item-meta num">${formatDash(r.branch)} · ${escapeHtml(dt)}${age ? ` · ${escapeHtml(age)}` : ""}</span></a>`;
+      return `<a class="newest-item" href="${escapeHtml(hrefWith("/companies", state, {}, { company: r.company }))}"><span class="newest-item-co">${escapeHtml(r.company)}</span><span class="newest-item-meta num">${formatDash(r.branch)} · ${escapeHtml(dt)}${age ? ` · ${escapeHtml(age)}` : ""}</span></a>`;
     }).join("")}</div>`;
   }
 
@@ -111,7 +111,7 @@ export function renderOverview(root) {
   function renderRankingContent(rows, totalCount) {
     const host = root.querySelector("#ov-ranking");
     const capNote = rankingLimit === 100 && totalCount > 100
-      ? `Top 100 of ${totalCount} — <a href="/companies">view all companies</a>`
+      ? `Top 100 of ${totalCount} — <a href="${escapeHtml(hrefWith("/companies", state))}">view all companies</a>`
       : `Showing ${Math.min(rows.length, rankingLimit)} of ${totalCount}`;
 
     const controls = `<div class="filter-actions no-print">
@@ -125,7 +125,7 @@ export function renderOverview(root) {
       </div>
     </div>`;
 
-    const body = rankingBodyHtml(rows, rankingView);
+    const body = rankingBodyHtml(rows, rankingView, state);
     host.innerHTML = `<div class="panel-head"><h2 class="section-title">Company ranking</h2><span class="muted" style="font-size:var(--text-sm)">${capNote}</span></div>${controls}<div style="margin-top:var(--space-3)">${body}</div>`;
     for (const b of host.querySelectorAll("[data-rank-limit]")) {
       b.addEventListener("click", () => {
@@ -165,7 +165,7 @@ export function renderOverview(root) {
       if (sr?.classList.contains("sr-only")) sr.textContent = formatNumber(latestBatchCount);
       counts.animate(batchCountEl, "batches", latestBatchCount, formatNumber);
     }
-    root.querySelector("#ov-batches").innerHTML = `<div class="panel-head"><h2 class="section-title">Offers by batch</h2></div>${batchesTableHtml(items)}`;
+    root.querySelector("#ov-batches").innerHTML = `<div class="panel-head"><h2 class="section-title">Offers by batch</h2></div>${batchesTableHtml(items, state)}`;
   }
 
   function renderOfficial() {
@@ -178,7 +178,7 @@ export function renderOverview(root) {
       const onSite = trackerName && known.has(trackerName.toLowerCase());
       const label = entry.students === 1 ? "student" : "students";
       const status = onSite
-        ? `<a href="/companies?company=${encodeURIComponent(trackerName)}">On record</a>`
+        ? `<a href="${escapeHtml(hrefWith("/companies", state, {}, { company: trackerName }))}">On record</a>`
         : `<span class="official-missing" title="The college has not published which students these are">Students not published</span>`;
       return `<tr>
         <td>${escapeHtml(entry.company)}</td>
@@ -226,10 +226,10 @@ export function renderOverview(root) {
       renderFilterControls();
       loadData();
     } else if (type === "company") {
-      window.history.pushState({}, "", `/students?company=${encodeURIComponent(val)}`);
+      window.history.pushState({}, "", hrefWith("/students", state, {}, { company: val }));
       window.dispatchEvent(new PopStateEvent("popstate"));
     } else if (type === "role") {
-      window.history.pushState({}, "", `/students?q=${encodeURIComponent(val)}`);
+      window.history.pushState({}, "", hrefWith("/students", state, {}, { q: val }));
       window.dispatchEvent(new PopStateEvent("popstate"));
     }
   }
@@ -258,6 +258,8 @@ export function renderOverview(root) {
       else renderRankingContent(stats.by_company.slice(0, rankingLimit), stats.by_company.length);
       renderRecent(stats);
       renderOfficial();
+      fadeIn(root.querySelector("#ov-kpis"));
+      fadeIn(root.querySelector("#ov-packages"));
       if (isFilterReload) { fadeIn(root.querySelector("#ov-ranking")); fadeIn(root.querySelector("#ov-recent")); }
       chartRaf = requestAnimationFrame(() => {
         if (aborted || signal.aborted) return;
@@ -283,8 +285,8 @@ export function renderOverview(root) {
 
     Promise.all([getJson("/api/breakdown", params, signal), fadeP]).then(([data]) => {
       if (aborted || signal.aborted) return;
-      root.querySelector("#ov-grid-students").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch" })}`;
-      root.querySelector("#ov-grid-percent").innerHTML = `<div class="panel-head"><h2 class="section-title">Placement percentage grid</h2><span class="muted" style="font-size:var(--text-sm)">Placed distinct students divided by total branch students</span></div>${renderMatrixTable({ items: data.items, mode: "percent", caption: "Placement percentage by branch and batch" })}`;
+      root.querySelector("#ov-grid-students").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch", state })}`;
+      root.querySelector("#ov-grid-percent").innerHTML = `<div class="panel-head"><h2 class="section-title">Placement percentage grid</h2><span class="muted" style="font-size:var(--text-sm)">Placed distinct students divided by total branch students</span></div>${renderMatrixTable({ items: data.items, mode: "percent", caption: "Placement percentage by branch and batch", state })}`;
       if (isFilterReload) { fadeIn(root.querySelector("#ov-grid-students")); fadeIn(root.querySelector("#ov-grid-percent")); }
     }).catch((err) => {
       if (aborted || err?.name === "AbortError") return;

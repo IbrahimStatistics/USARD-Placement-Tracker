@@ -1,5 +1,6 @@
 import { getJson } from "../api.js";
 import { escapeHtml, formatDash, formatDate } from "../format.js";
+import { prefersReducedMotion } from "./motion.js";
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 const dialogStack = [];
@@ -36,6 +37,11 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
   dialogStack.push(surface);
   backdrop.style.zIndex = String(60 + dialogStack.length * 2);
   document.body.appendChild(backdrop);
+  if (!prefersReducedMotion()) {
+    requestAnimationFrame(() => backdrop.classList.add("is-open"));
+  } else {
+    backdrop.classList.add("is-open");
+  }
 
   const closeBtn = head.querySelector("[data-dialog-close]");
 
@@ -46,11 +52,20 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
     const idx = dialogStack.indexOf(surface);
     if (idx !== -1) dialogStack.splice(idx, 1);
     document.removeEventListener("keydown", onKeyDown);
-    backdrop.remove();
-    if (previousFocus && typeof previousFocus.focus === "function" && previousFocus.isConnected) {
-      previousFocus.focus();
-    }
     if (typeof onClose === "function") onClose();
+    const finish = () => {
+      backdrop.remove();
+      if (previousFocus && typeof previousFocus.focus === "function" && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
+    if (prefersReducedMotion()) {
+      finish();
+    } else {
+      backdrop.classList.remove("is-open");
+      backdrop.classList.add("is-closing");
+      window.setTimeout(finish, 160);
+    }
   }
 
   function onKeyDown(e) {

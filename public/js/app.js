@@ -1,6 +1,7 @@
 import { createRouter } from "./router.js";
 import { renderHeader } from "./components/header.js";
 import { attachSwipeNavigation } from "./components/swipe.js";
+import { prefersReducedMotion } from "./components/motion.js";
 
 const THEME_KEY = "usard-theme";
 const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -22,9 +23,16 @@ export function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
 }
 
+let themeTimer = 0;
 export function toggleTheme() {
   const next = getCurrentTheme() === "dark" ? "light" : "dark";
   try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+  const html = document.documentElement;
+  if (!prefersReducedMotion()) {
+    clearTimeout(themeTimer);
+    html.classList.add("theme-transition");
+    themeTimer = window.setTimeout(() => html.classList.remove("theme-transition"), 160);
+  }
   applyTheme(next);
   document.dispatchEvent(new CustomEvent("themechange", { detail: { theme: next } }));
   return next;

@@ -1,9 +1,12 @@
+import { escapeHtml } from "../format.js";
+import { hrefWith, readState } from "../state.js";
+
 const NAV_ITEMS = [
-  { name: "overview", label: "Overview", href: "/" },
-  { name: "students", label: "Students", href: "/students" },
-  { name: "companies", label: "Companies", href: "/companies" },
-  { name: "timeline", label: "Timeline", href: "/timeline" },
-  { name: "about", label: "About this data", href: "/about" },
+  { name: "overview", label: "Overview", path: "/" },
+  { name: "students", label: "Students", path: "/students" },
+  { name: "companies", label: "Companies", path: "/companies" },
+  { name: "timeline", label: "Timeline", path: "/timeline" },
+  { name: "about", label: "About this data", path: "/about" },
 ];
 
 const SUN_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
@@ -15,16 +18,17 @@ export function themeIconMarkup(theme) {
 }
 
 export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPrint }) {
+  const initialState = readState(window.location.search);
   const linksHtml = NAV_ITEMS.map((item) => {
     const current = item.name === activeRoute ? ` aria-current="page"` : "";
-    return `<a class="nav-link" href="${item.href}"${current}>${item.label}</a>`;
+    return `<a class="nav-link" data-nav-path="${item.path}" href="${escapeHtml(hrefWith(item.path, initialState))}"${current}>${item.label}</a>`;
   }).join("");
 
   const theme = getTheme();
   slot.innerHTML = `
     <header class="site-header">
       <div class="container header-inner">
-        <a class="brand" href="/">USARD Placement Tracker</a>
+        <a class="brand" data-nav-path="/" href="${escapeHtml(hrefWith("/", initialState))}">USARD Placement Tracker</a>
         <nav class="header-nav" aria-label="Primary">${linksHtml}</nav>
         <div class="header-controls">
           <button type="button" class="btn btn-icon" data-action="theme" aria-label="Switch to ${theme === "dark" ? "light" : "dark"} theme" title="Toggle theme">${themeIconMarkup(theme)}</button>
@@ -44,14 +48,23 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
     themeBtn.setAttribute("aria-label", `Switch to ${t === "dark" ? "light" : "dark"} theme`);
   }
 
+  function syncNavLinks(event) {
+    const nextState = event?.detail || readState(window.location.search);
+    for (const a of slot.querySelectorAll("[data-nav-path]")) {
+      a.setAttribute("href", hrefWith(a.getAttribute("data-nav-path"), nextState));
+    }
+  }
+
   themeBtn.addEventListener("click", () => {
     onToggleTheme();
     syncThemeButton();
   });
   printBtn.addEventListener("click", () => onPrint());
   document.addEventListener("themechange", syncThemeButton);
+  document.addEventListener("filterschange", syncNavLinks);
 
   return () => {
     document.removeEventListener("themechange", syncThemeButton);
+    document.removeEventListener("filterschange", syncNavLinks);
   };
 }

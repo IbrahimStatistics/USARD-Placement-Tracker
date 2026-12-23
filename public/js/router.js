@@ -5,6 +5,7 @@ import { renderTimeline } from "./pages/timeline.js";
 import { renderAbout } from "./pages/about.js";
 import { renderPrint } from "./pages/print.js";
 import { renderNotFound } from "./pages/notfound.js";
+import { prefersReducedMotion } from "./components/motion.js";
 
 const PUBLIC_ROUTES = [
   { name: "overview", pattern: /^\/$/, render: renderOverview },
@@ -34,11 +35,14 @@ export function matchRoute(pathname) {
 export function createRouter({ onRoute }) {
   let cleanup = null;
   let navSeq = 0;
+  let hasPainted = false;
+  let enterTimer = 0;
   let activePath = window.location.pathname;
   const scrollPositions = new Map();
 
   async function renderCurrent({ restoreScroll = false } = {}) {
     const seq = ++navSeq;
+    const animateEnter = hasPainted && !prefersReducedMotion();
     if (typeof cleanup === "function") {
       try { cleanup(); } catch { /* ignore */ }
       cleanup = null;
@@ -56,6 +60,23 @@ export function createRouter({ onRoute }) {
       cleanup = maybeCleanup;
     } else if (typeof maybeCleanup === "function") {
       maybeCleanup();
+    }
+    hasPainted = true;
+    if (animateEnter && seq === navSeq) {
+      const mainEl = document.getElementById("main-content");
+      if (mainEl) {
+        clearTimeout(enterTimer);
+        mainEl.classList.remove("is-entering");
+        void mainEl.offsetWidth;
+        mainEl.classList.add("is-entering");
+        const done = () => {
+          clearTimeout(enterTimer);
+          mainEl.classList.remove("is-entering");
+        };
+        mainEl.addEventListener("transitionend", done, { once: true });
+        mainEl.addEventListener("animationend", done, { once: true });
+        enterTimer = window.setTimeout(done, 240);
+      }
     }
     if (restoreScroll && seq === navSeq) {
       const y = scrollPositions.get(activePath) ?? 0;
