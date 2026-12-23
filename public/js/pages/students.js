@@ -1,12 +1,13 @@
 import { getBlob, getJson } from "../api.js";
-import { escapeHtml, formatActiveFilters, formatDash, formatDate } from "../format.js";
+import { formatActiveFilters, formatDate, formatNumber } from "../format.js";
 import { buildHref, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
-import { patchKeyedList, skeletonRowsHtml, sortableHeaderHtml, wireSortButtons } from "../components/table.js";
+import { patchKeyedList, skeletonRowsHtml, sortableHeaderHtml, studentPlainRowHtml, studentTrHtml, wireSortButtons } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
+import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, resetProgress } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
 
 const PHONE_SORT_ITEMS = [
@@ -27,6 +28,7 @@ export function renderStudents(root) {
   let lastSortKey = "";
   const trSigMap = new Map();
   const listSigMap = new Map();
+  const counts = createCountAnimator();
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
@@ -36,7 +38,7 @@ export function renderStudents(root) {
       <p class="print-only-meta" id="st-print-meta"></p>
     </div>
     <div id="st-filters"></div>
-    <p id="st-count" class="students-count-line muted num" aria-live="polite" hidden></p>
+    <p id="st-count" class="students-count-line muted num" hidden><span class="sr-only" aria-live="polite" data-st-count-sr></span><span aria-hidden="true"><span data-cnt-s></span> <span data-cnt-sw></span>, <span data-cnt-o></span> <span data-cnt-ow></span></span></p>
     <div id="st-results" aria-live="polite"></div>
     <div id="st-pages"></div>
   `;
@@ -96,7 +98,6 @@ export function renderStudents(root) {
   function renderLoading() {
     const resEl = root.querySelector("#st-results");
     if (hasLoadedOnce) {
-      resEl.classList.add("is-busy");
       resEl.setAttribute("aria-busy", "true");
       return;
     }
@@ -119,7 +120,7 @@ export function renderStudents(root) {
     const countEl = root.querySelector("#st-count");
     const items = data.items || [];
     if (items.length === 0) {
-      if (countEl) { countEl.hidden = true; countEl.textContent = ""; }
+      if (countEl) { countEl.hidden = true; countEl.querySelector("[data-st-count-sr]").textContent = ""; }
       const msg = state.q ? `No students match "${state.q}". Clear filters to see all placed students.` : "No students match the selected filters.";
       resEl.innerHTML = emptyStateHtml({ title: "Nothing matches", message: msg, actionLabel: "Clear filters", actionId: "clear" });
       resEl.querySelector('[data-empty-action="clear"]')?.addEventListener("click", () => {
@@ -134,8 +135,14 @@ export function renderStudents(root) {
     if (countEl) {
       const stuCount = Number(data.total_students ?? data.total ?? items.length);
       const offCount = Number(data.total_offers ?? stuCount);
-      countEl.textContent = `${stuCount} ${stuCount === 1 ? "student" : "students"}, ${offCount} ${offCount === 1 ? "offer" : "offers"}`;
+      const sw = stuCount === 1 ? "student" : "students";
+      const ow = offCount === 1 ? "offer" : "offers";
+      countEl.querySelector("[data-st-count-sr]").textContent = `${formatNumber(stuCount)} ${sw}, ${formatNumber(offCount)} ${ow}`;
+      countEl.querySelector("[data-cnt-sw]").textContent = sw;
+      countEl.querySelector("[data-cnt-ow]").textContent = ow;
       countEl.hidden = false;
+      counts.animate(countEl.querySelector("[data-cnt-s]"), "stu", stuCount, formatNumber);
+      counts.animate(countEl.querySelector("[data-cnt-o]"), "off", offCount, formatNumber);
     }
 
     const head = `<tr>
@@ -150,44 +157,6 @@ export function renderStudents(root) {
       ${sortableHeaderHtml({ key: "post_date", label: "Post Date", currentSort: state.sort, currentDir: state.dir })}
       ${sortableHeaderHtml({ key: "offer_count", label: "Offers", currentSort: state.sort, currentDir: state.dir, align: "right" })}
     </tr>`;
-
-    const trHtml = (s) => {
-      const dt = formatDate(s.post_date, s.date_is_approximate);
-      const offerBadge = s.total_offers > 1
-        ? `<span class="badge badge-soft num" aria-label="${s.total_offers} offers">${s.total_offers} offers</span>`
-        : `<span class="num">1</span>`;
-      const typeBadge = s.offer_type && s.offer_type !== "Full-time"
-        ? ` <span class="badge">${escapeHtml(s.offer_type)}</span>`
-        : "";
-      return `<tr class="is-clickable" data-student-key="${escapeHtml(s.student_key)}" tabindex="0">
-        <td class="num">${formatDash(s.enrollment_no)}</td>
-        <td><button type="button" class="link-btn" data-open-student="${escapeHtml(s.student_key)}">${escapeHtml(s.name)}</button></td>
-        <td>${formatDash(s.branch)}</td>
-        <td class="num">${formatDash(s.batch)}</td>
-        <td>${escapeHtml(s.company)}${typeBadge}</td>
-        <td>${formatDash(s.role)}</td>
-        <td class="col-num">${formatDash(s.compensation_raw)}</td>
-        <td>${formatDash(s.confidence)}</td>
-        <td class="num">${formatDash(dt)}</td>
-        <td class="col-num">${offerBadge}</td>
-      </tr>`;
-    };
-
-    const plainRowHtml = (s) => {
-      const dt = formatDate(s.post_date, s.date_is_approximate);
-      const offersText = s.total_offers > 1 ? ` · ${s.total_offers} offers` : "";
-      const metaParts = [s.enrollment_no || "—", s.branch || "—", s.batch || "—", dt || "—"].join(" · ");
-      const aria = `${s.name}, ${s.company}${s.total_offers > 1 ? `, ${s.total_offers} offers` : ""}`;
-      return `<button type="button" class="students-plain-row" data-student-key="${escapeHtml(s.student_key)}" aria-label="${escapeHtml(aria)}">
-        <span class="students-row-l1">
-          <span class="students-row-name">${escapeHtml(s.name)}</span>
-          <span class="students-row-company"><bdi>${escapeHtml(s.company)}</bdi></span>
-        </span>
-        <span class="students-row-l2 num">
-          <span class="students-row-meta">${escapeHtml(metaParts)}</span>${s.total_offers > 1 ? `<span class="students-row-offers">${escapeHtml(offersText)}</span>` : ""}
-        </span>
-      </button>`;
-    };
 
     const dirLabel = state.dir === "asc" ? "↑" : "↓";
     const sortKey = `${state.sort}|${state.dir}`;
@@ -223,8 +192,8 @@ export function renderStudents(root) {
       });
     }
 
-    patchKeyedList(resEl.querySelector("#st-tbody"), items, (s) => s.student_key, trHtml, trSigMap, "data-student-key", "tbody");
-    patchKeyedList(resEl.querySelector("#st-plain-list"), items, (s) => s.student_key, plainRowHtml, listSigMap, "data-student-key", "div");
+    patchKeyedList(resEl.querySelector("#st-tbody"), items, (s) => s.student_key, studentTrHtml, trSigMap, "data-student-key", "tbody");
+    patchKeyedList(resEl.querySelector("#st-plain-list"), items, (s) => s.student_key, studentPlainRowHtml, listSigMap, "data-student-key", "div");
 
     renderPagination(root.querySelector("#st-pages"), {
       total: data.total,
@@ -238,21 +207,33 @@ export function renderStudents(root) {
   async function loadList() {
     if (activeCtrl) activeCtrl.abort();
     activeCtrl = new AbortController();
+    const { signal } = activeCtrl;
+    const isFilterReload = hasLoadedOnce;
+    const resEl = root.querySelector("#st-results");
+    const countEl = root.querySelector("#st-count");
     renderLoading();
+    const fadeP = isFilterReload ? Promise.all([fadeOut(resEl, 100), fadeOut(countEl, 100)]) : Promise.resolve();
+    if (isFilterReload) beginProgress();
     try {
-      const data = await getJson("/api/students", {
-        q: state.q, batch: state.batch, branch: state.branch, company: state.company,
-        offer_type: state.offer_type, multi_only: state.multi_only ? "1" : "",
-        sort: state.sort, dir: state.dir, limit: state.limit, offset: (state.page - 1) * state.limit,
-      }, activeCtrl.signal);
+      const [data] = await Promise.all([
+        getJson("/api/students", {
+          q: state.q, batch: state.batch, branch: state.branch, company: state.company,
+          offer_type: state.offer_type, multi_only: state.multi_only ? "1" : "",
+          sort: state.sort, dir: state.dir, limit: state.limit, offset: (state.page - 1) * state.limit,
+        }, signal),
+        fadeP,
+      ]);
+      if (signal.aborted) return;
       renderRows(data);
+      if (isFilterReload) { fadeIn(resEl); if (!countEl.hidden) fadeIn(countEl); }
     } catch (err) {
       if (err?.name === "AbortError") return;
-      const resEl = root.querySelector("#st-results");
-      resEl.classList.remove("is-busy");
+      resEl.classList.remove("is-fading-out");
       resEl.setAttribute("aria-busy", "false");
       resEl.innerHTML = errorStateHtml({ message: err.detail || "Unable to load students.", retryId: "students" });
       resEl.querySelector("[data-retry]")?.addEventListener("click", () => loadList());
+    } finally {
+      if (isFilterReload) finishProgress();
     }
   }
 
@@ -287,6 +268,8 @@ export function renderStudents(root) {
   }).catch(() => { /* render with empty dropdowns */ });
 
   return () => {
+    counts.cancelAll();
+    resetProgress();
     if (activeCtrl) activeCtrl.abort();
     if (filterCleanup) filterCleanup();
     if (offPhoneSort) offPhoneSort();

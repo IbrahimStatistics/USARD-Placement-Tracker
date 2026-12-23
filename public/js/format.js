@@ -31,6 +31,37 @@ export function formatDateTimeAsDate(isoTimestamp) {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
 
+export function formatRelativeAge(isoDate, isApproximate = 0, nowMs = Date.now()) {
+  if (!isoDate) return "";
+  const m = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return "";
+  const targetMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const now = new Date(nowMs);
+  const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const days = Math.round((todayMs - targetMs) / 86400000);
+  if (Number(isApproximate) === 1) {
+    const months = (now.getUTCFullYear() - Number(m[1])) * 12 + (now.getUTCMonth() - (Number(m[2]) - 1));
+    if (months <= 0) return "this month";
+    if (months === 1) return "1 month ago";
+    if (months < 12) return `${months} months ago`;
+    const yrs = Math.floor(months / 12);
+    return yrs === 1 ? "1 year ago" : `${yrs} years ago`;
+  }
+  if (days <= 0) return "Today";
+  if (days === 1) return "1 day ago";
+  if (days < 7) return `${days} days ago`;
+  if (days < 30) {
+    const weeks = Math.round(days / 7);
+    return weeks === 1 ? "1 week ago" : `${weeks} weeks ago`;
+  }
+  if (days < 365) {
+    const months = Math.round(days / 30);
+    return months === 1 ? "1 month ago" : `${months} months ago`;
+  }
+  const years = Math.round(days / 365);
+  return years === 1 ? "1 year ago" : `${years} years ago`;
+}
+
 export function formatNumber(value) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
   return Number(value).toLocaleString("en-IN");

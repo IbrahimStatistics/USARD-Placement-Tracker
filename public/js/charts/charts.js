@@ -1,5 +1,6 @@
 import { escapeHtml } from "../format.js";
 import { donutChartSvg, horizontalBarsSvg, lineChartSvg } from "./svg.js";
+import { wireChartInteractions } from "./interact.js";
 
 function tableHtml(headers, rows) {
   const ths = headers.map((h, idx) => `<th scope="col"${idx > 0 ? ' class="col-num"' : ""}>${escapeHtml(h)}</th>`).join("");
@@ -38,7 +39,7 @@ export function renderOverTimeChart(items) {
 }
 
 export function renderRolesChart(items) {
-  const normalized = items.map((r) => ({ role: r.role ?? "Not stated", offers: r.offers, isNull: r.role === null }));
+  const normalized = items.map((r) => ({ role: r.role ?? "Not stated", rawRole: r.role ?? "", offers: r.offers, isNull: r.role === null }));
   return chartCardMarkup({
     id: "roles",
     title: "Top roles",
@@ -46,7 +47,9 @@ export function renderRolesChart(items) {
     svgHtml: horizontalBarsSvg({
       rows: normalized,
       labelKey: "role",
+      rawLabelKey: "rawRole",
       valueKey: "offers",
+      filterType: "role",
       mutedPredicate: (r) => r.isNull,
       ariaLabel: `Top roles bar chart with ${normalized.length} entries`,
     }),
@@ -79,6 +82,7 @@ export function renderRepeatRecruitersChart(items) {
       rows: items,
       labelKey: "company",
       valueKey: "offers",
+      filterType: "company",
       secondaryFn: (r) => `${r.offers} (${r.batches}b)`,
       ariaLabel: `Repeat recruiters chart with ${items.length} companies`,
     }),
@@ -87,7 +91,7 @@ export function renderRepeatRecruitersChart(items) {
 }
 
 export function renderBranchMixChart(items) {
-  const normalized = items.map((r) => ({ branch: r.branch ?? "Unspecified", offers: r.offers, students: r.students }));
+  const normalized = items.map((r) => ({ branch: r.branch ?? "Unspecified", rawBranch: r.branch ?? "", offers: r.offers, students: r.students }));
   return chartCardMarkup({
     id: "branch-mix",
     title: "Branch mix",
@@ -95,14 +99,16 @@ export function renderBranchMixChart(items) {
     svgHtml: donutChartSvg({
       rows: normalized,
       labelKey: "branch",
+      rawLabelKey: "rawBranch",
       valueKey: "offers",
+      filterType: "branch",
       ariaLabel: "Branch mix of offers",
     }),
     tblHtml: tableHtml(["Branch", "Offers", "Students"], normalized.map((r) => [r.branch, r.offers, r.students])),
   });
 }
 
-export function renderAllCharts(container, data) {
+export function renderAllCharts(container, data, { onFilter } = {}) {
   container.innerHTML = `<div class="charts-grid">
     ${renderOverTimeChart(data.over_time || [])}
     ${renderRolesChart(data.roles || [])}
@@ -124,4 +130,6 @@ export function renderAllCharts(container, data) {
       tblView.hidden = showingTable;
     });
   }
+
+  wireChartInteractions(container, { onFilter });
 }

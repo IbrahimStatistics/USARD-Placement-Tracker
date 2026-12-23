@@ -31,6 +31,7 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
           <button type="button" class="btn btn-icon" data-action="print" aria-label="Print this page" title="Print">${PRINT_ICON}</button>
         </div>
       </div>
+      <div class="progress-rail" aria-hidden="true"><div class="progress-bar" id="top-progress-bar"></div></div>
     </header>
   `;
 

@@ -40,6 +40,12 @@ mediaQuery.addEventListener("change", (event) => {
   }
 });
 
+const ambientWash = document.createElement("div");
+ambientWash.className = "ambient-wash";
+ambientWash.setAttribute("aria-hidden", "true");
+ambientWash.innerHTML = `<span class="ambient-orb ambient-orb--teal"></span><span class="ambient-orb ambient-orb--neutral"></span>`;
+document.body.prepend(ambientWash);
+
 const appRoot = document.getElementById("app");
 const skipLink = document.createElement("a");
 skipLink.className = "skip-link";

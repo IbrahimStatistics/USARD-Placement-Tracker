@@ -16,11 +16,55 @@ body {
   min-height: 100vh;
   color: var(--text);
   background-color: var(--page);
-  background-image:
-    radial-gradient(ellipse 65% 55% at 8% 4%, var(--wash-a), transparent 70%),
-    radial-gradient(ellipse 60% 50% at 92% 96%, var(--wash-b), transparent 70%);
-  background-attachment: fixed;
   overflow-x: hidden;
+}
+
+.ambient-wash {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .ambient-wash {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+    will-change: transform;
+    contain: strict;
+  }
+  .ambient-orb {
+    position: absolute;
+    border-radius: 50%;
+    opacity: 0.85;
+  }
+  .ambient-orb--teal {
+    left: -18vw;
+    top: -18vh;
+    width: 68vw;
+    height: 68vw;
+    background: radial-gradient(circle, var(--wash-a) 0%, transparent 65%);
+    animation: wash-drift-a 40s linear infinite alternate;
+  }
+  .ambient-orb--neutral {
+    right: -20vw;
+    bottom: -22vh;
+    width: 74vw;
+    height: 74vw;
+    background: radial-gradient(circle, var(--wash-b) 0%, transparent 65%);
+    animation: wash-drift-b 60s linear infinite alternate;
+  }
+}
+
+@keyframes wash-drift-a {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(5vw, 4vh, 0); }
+}
+
+@keyframes wash-drift-b {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-5vw, -4vh, 0); }
 }
 
 h1, h2, h3, h4, p, figure, ul, ol, dl, dd {
@@ -146,6 +190,51 @@ button, input, textarea {
   border-bottom: 1px solid var(--hairline);
 }
 
+.progress-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform 350ms ease-out, opacity 150ms ease-out;
+}
+
+.progress-bar.is-active {
+  opacity: 1;
+  transform: scaleX(0.78);
+}
+
+.progress-bar.is-done {
+  opacity: 0;
+  transform: scaleX(1);
+  transition: transform 150ms ease-out, opacity 150ms ease-out 60ms;
+}
+
+.is-fading-out {
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+}
+
+.is-fading-in {
+  animation: content-fade-in 150ms ease-out both;
+}
+
+@keyframes content-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .header-inner {
   display: flex;
   flex-wrap: wrap;
@@ -254,10 +343,12 @@ button, input, textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ambient-wash, .progress-rail {
+    display: none !important;
+  }
   *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

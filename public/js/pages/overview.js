@@ -1,10 +1,11 @@
 import { getJson } from "../api.js";
-import { escapeHtml, formatActiveFilters, formatDash, formatDate, formatDateTimeAsDate, formatLpa, formatNumber, formatPercent } from "../format.js";
+import { escapeHtml, formatActiveFilters, formatDash, formatDate, formatDateTimeAsDate, formatLpa, formatNumber, formatPercent, formatRelativeAge } from "../format.js";
 import { buildHref, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
-import { renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
+import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
 import { errorStateHtml } from "../components/empty.js";
+import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, kpiItemHtml, resetProgress } from "../components/motion.js";
 import { renderAllCharts } from "../charts/charts.js";
 
 export function renderOverview(root) {
@@ -20,6 +21,8 @@ export function renderOverview(root) {
   let dataCtrl = null;
   let rankCtrl = null;
   let chartRaf = 0;
+  let hasLoadedOnce = false;
+  const counts = createCountAnimator();
   const metaCtrl = new AbortController();
 
   root.className = "container page-main has-mobile-fab";
@@ -31,6 +34,7 @@ export function renderOverview(root) {
     </div>
     <div id="ov-filters"></div>
     <section class="panel" id="ov-kpis" aria-label="Headline figures">${skeletonCardsHtml(2)}</section>
+    <section class="newest-strip" id="ov-newest" aria-label="Newest placements" hidden></section>
     <section class="panel" id="ov-packages" aria-label="Package figures">${skeletonCardsHtml(2)}</section>
     <section class="panel" id="ov-ranking" aria-label="Company ranking"></section>
     <section class="panel" id="ov-batches" aria-label="Offers by batch"></section>
@@ -46,40 +50,58 @@ export function renderOverview(root) {
   }
 
   function renderKpis(stats) {
-    const freshness = root.querySelector("#ov-freshness");
     const lastDate = formatDateTimeAsDate(stats.last_updated);
-    freshness.textContent = lastDate ? `Data last updated ${lastDate}` : "Data not yet loaded";
-
-    const shareVal = stats.placement_share_available ? formatPercent(stats.placement_share_percentage) : "—";
+    root.querySelector("#ov-freshness").textContent = lastDate ? `Data last updated ${lastDate}` : "Data not yet loaded";
     const shareNote = stats.placement_share_available
       ? `Roster size ${formatNumber(stats.roster_size)}`
       : state.branch ? "Not available for a single branch" : "Roster size not configured";
-
-    root.querySelector("#ov-kpis").innerHTML = `<div class="kpi-grid">
-      <div class="kpi-item"><span class="kpi-label">Offers</span><span class="kpi-value num">${formatNumber(stats.total_offers)}</span><span class="kpi-note">Total placement rows</span></div>
-      <div class="kpi-item"><span class="kpi-label">Students placed</span><span class="kpi-value num">${formatNumber(stats.total_placed_students)}</span><span class="kpi-note">Distinct people placed</span></div>
-      <div class="kpi-item"><span class="kpi-label">Companies</span><span class="kpi-value num">${formatNumber(stats.total_companies)}</span><span class="kpi-note">Distinct recruiters</span></div>
-      <div class="kpi-item"><span class="kpi-label">Batches covered</span><span class="kpi-value num" id="ov-batch-count">${latestBatchCount === null ? "—" : latestBatchCount}</span><span class="kpi-note">Batches with recorded offers</span></div>
-      <div class="kpi-item"><span class="kpi-label">Multiple offers</span><span class="kpi-value num">${formatNumber(stats.students_with_multiple_offers)}</span><span class="kpi-note">Students with 2+ offers</span></div>
-      <div class="kpi-item"><span class="kpi-label">Placement share</span><span class="kpi-value num" ${stats.placement_share_available ? "" : 'title="Roster size not configured"'}>${shareVal}</span><span class="kpi-note">${escapeHtml(shareNote)}</span></div>
+    const host = root.querySelector("#ov-kpis");
+    host.innerHTML = `<div class="kpi-grid">
+      ${kpiItemHtml({ key: "offers", label: "Offers", finalText: formatNumber(stats.total_offers), note: "Total placement rows" })}
+      ${kpiItemHtml({ key: "students", label: "Students placed", finalText: formatNumber(stats.total_placed_students), note: "Distinct people placed" })}
+      ${kpiItemHtml({ key: "companies", label: "Companies", finalText: formatNumber(stats.total_companies), note: "Distinct recruiters" })}
+      ${kpiItemHtml({ key: "batches", label: "Batches covered", finalText: latestBatchCount === null ? "—" : formatNumber(latestBatchCount), note: "Batches with recorded offers" })}
+      ${kpiItemHtml({ key: "multi", label: "Multiple offers", finalText: formatNumber(stats.students_with_multiple_offers), note: "Students with 2+ offers" })}
+      ${kpiItemHtml({ key: "share", label: "Placement share", finalText: stats.placement_share_available ? formatPercent(stats.placement_share_percentage) : "—", note: escapeHtml(shareNote), title: stats.placement_share_available ? "" : "Roster size not configured" })}
     </div>`;
+    counts.animate(host.querySelector('[data-count-key="offers"]'), "offers", stats.total_offers, formatNumber);
+    counts.animate(host.querySelector('[data-count-key="students"]'), "students", stats.total_placed_students, formatNumber);
+    counts.animate(host.querySelector('[data-count-key="companies"]'), "companies", stats.total_companies, formatNumber);
+    counts.animate(host.querySelector('[data-count-key="multi"]'), "multi", stats.students_with_multiple_offers, formatNumber);
+    if (latestBatchCount !== null) counts.animate(host.querySelector('[data-count-key="batches"]'), "batches", latestBatchCount, formatNumber);
+    counts.animate(host.querySelector('[data-count-key="share"]'), "share", stats.placement_share_available ? stats.placement_share_percentage : null, formatPercent);
+  }
+
+  function renderNewestStrip(stats) {
+    const host = root.querySelector("#ov-newest");
+    const items = (stats.recent_placements || []).slice(0, 3);
+    if (items.length === 0) { host.hidden = true; host.innerHTML = ""; return; }
+    host.hidden = false;
+    host.innerHTML = `<span class="newest-label">Newest</span><div class="newest-list">${items.map((r) => {
+      const dt = formatDate(r.post_date, r.date_is_approximate) || "—";
+      const age = formatRelativeAge(r.post_date, r.date_is_approximate);
+      return `<a class="newest-item" href="/companies?company=${encodeURIComponent(r.company)}"><span class="newest-item-co">${escapeHtml(r.company)}</span><span class="newest-item-meta num">${formatDash(r.branch)} · ${escapeHtml(dt)}${age ? ` · ${escapeHtml(age)}` : ""}</span></a>`;
+    }).join("")}</div>`;
   }
 
   function renderPackages(stats) {
     const count = stats.verified_compensation_count || 0;
     const head = `<div class="panel-head"><h2 class="section-title">Packages</h2><span class="muted num" style="font-size:var(--text-sm)">${count} verified annual package${count === 1 ? "" : "s"}</span></div>`;
+    const host = root.querySelector("#ov-packages");
     if (count === 0) {
-      root.querySelector("#ov-packages").innerHTML = `${head}<p class="muted">No verified annual packages are available for this selection. Monthly stipends, unknown periods, and flagged rows are excluded.</p>`;
+      host.innerHTML = `${head}<p class="muted">No verified annual packages are available for this selection. Monthly stipends, unknown periods, and flagged rows are excluded.</p>`;
       return;
     }
-    root.querySelector("#ov-packages").innerHTML = `${head}
-      <div class="pkg-grid">
-        <div class="kpi-item"><span class="kpi-label">Average package</span><span class="kpi-value num">${formatLpa(stats.average_package)}</span><span class="kpi-note">Midpoint mean</span></div>
-        <div class="kpi-item"><span class="kpi-label">Median package</span><span class="kpi-value num">${formatLpa(stats.median_package)}</span><span class="kpi-note">Midpoint median</span></div>
-        <div class="kpi-item"><span class="kpi-label">Highest package</span><span class="kpi-value kpi-value--accent num">${formatLpa(stats.highest_package)}</span><span class="kpi-note">Upper range bound</span></div>
-        <div class="kpi-item"><span class="kpi-label">Lowest package</span><span class="kpi-value num">${formatLpa(stats.lowest_package)}</span><span class="kpi-note">Lower range bound</span></div>
-      </div>
-      <p class="caveat-line" style="margin-top:var(--space-3)">Covers verified annual packages only. Monthly stipends, unknown periods, and rows flagged for review are excluded.</p>`;
+    host.innerHTML = `${head}<div class="pkg-grid">
+      ${kpiItemHtml({ key: "avg", label: "Average package", finalText: formatLpa(stats.average_package), note: "Midpoint mean" })}
+      ${kpiItemHtml({ key: "med", label: "Median package", finalText: formatLpa(stats.median_package), note: "Midpoint median" })}
+      ${kpiItemHtml({ key: "hi", label: "Highest package", finalText: formatLpa(stats.highest_package), note: "Upper range bound", accent: true })}
+      ${kpiItemHtml({ key: "lo", label: "Lowest package", finalText: formatLpa(stats.lowest_package), note: "Lower range bound" })}
+    </div><p class="caveat-line" style="margin-top:var(--space-3)">Covers verified annual packages only. Monthly stipends, unknown periods, and rows flagged for review are excluded.</p>`;
+    counts.animate(host.querySelector('[data-count-key="avg"]'), "avg", stats.average_package, formatLpa);
+    counts.animate(host.querySelector('[data-count-key="med"]'), "med", stats.median_package, formatLpa);
+    counts.animate(host.querySelector('[data-count-key="hi"]'), "hi", stats.highest_package, formatLpa);
+    counts.animate(host.querySelector('[data-count-key="lo"]'), "lo", stats.lowest_package, formatLpa);
   }
 
   function renderRankingContent(rows, totalCount) {
@@ -99,36 +121,7 @@ export function renderOverview(root) {
       </div>
     </div>`;
 
-    let body = "";
-    if (rows.length === 0) {
-      body = `<p class="muted">No companies match this selection.</p>`;
-    } else if (rankingView === "list") {
-      const maxOffers = Math.max(...rows.map((r) => r.offers_count), 1);
-      body = `<ol class="rank-list">${rows.map((c, idx) => {
-        const pct = Math.max(2, (c.offers_count / maxOffers) * 100);
-        return `<li class="rank-item">
-          <span class="muted num">${idx + 1}</span>
-          <div><a href="/companies?company=${encodeURIComponent(c.company)}"><strong>${escapeHtml(c.company)}</strong></a>
-            <div class="rank-bar-track"><div class="rank-bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
-          </div>
-          <span class="num">${c.offers_count} <span class="muted">(${c.students_count})</span></span>
-        </li>`;
-      }).join("")}</ol>`;
-    } else {
-      body = `<div class="table-wrap"><table class="data-table">
-        <thead><tr><th class="col-num">#</th><th>Company</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Roles</th><th>First post</th><th>Latest post</th></tr></thead>
-        <tbody>${rows.map((c, idx) => `<tr>
-          <td class="col-num">${idx + 1}</td>
-          <td><a href="/companies?company=${encodeURIComponent(c.company)}">${escapeHtml(c.company)}</a></td>
-          <td class="col-num">${c.offers_count}</td>
-          <td class="col-num">${c.students_count}</td>
-          <td class="col-num">${c.roles_count}</td>
-          <td class="num">${formatDash(formatDate(c.first_post_date))}</td>
-          <td class="num">${formatDash(formatDate(c.latest_post_date))}</td>
-        </tr>`).join("")}</tbody>
-      </table></div>`;
-    }
-
+    const body = rankingBodyHtml(rows, rankingView);
     host.innerHTML = `<div class="panel-head"><h2 class="section-title">Company ranking</h2><span class="muted" style="font-size:var(--text-sm)">${capNote}</span></div>${controls}<div style="margin-top:var(--space-3)">${body}</div>`;
     for (const b of host.querySelectorAll("[data-rank-limit]")) {
       b.addEventListener("click", () => {
@@ -162,30 +155,18 @@ export function renderOverview(root) {
   function renderBatches(data) {
     const items = data.items || [];
     latestBatchCount = items.filter((i) => i.batch !== null).length;
-    const batchCountEl = root.querySelector("#ov-batch-count");
-    if (batchCountEl) batchCountEl.textContent = String(latestBatchCount);
-    const rows = items.map((b) => {
-      const label = b.batch === null ? `<span class="muted">Unspecified</span>` : `<a href="/students?batch=${encodeURIComponent(b.batch)}">${escapeHtml(b.batch)}</a>`;
-      const share = b.placement_share_available
-        ? formatPercent(b.placement_share_percentage)
-        : `<span class="muted" title="Roster size not configured" aria-label="Roster size not configured">—</span>`;
-      return `<tr><th scope="row">${label}</th><td class="col-num">${b.offers}</td><td class="col-num">${b.students}</td><td class="col-num">${share}</td></tr>`;
-    }).join("");
-    root.querySelector("#ov-batches").innerHTML = `<div class="panel-head"><h2 class="section-title">Offers by batch</h2></div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>Batch</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Placement share</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const batchCountEl = root.querySelector('[data-count-key="batches"]');
+    if (batchCountEl) {
+      const sr = batchCountEl.previousElementSibling;
+      if (sr?.classList.contains("sr-only")) sr.textContent = formatNumber(latestBatchCount);
+      counts.animate(batchCountEl, "batches", latestBatchCount, formatNumber);
+    }
+    root.querySelector("#ov-batches").innerHTML = `<div class="panel-head"><h2 class="section-title">Offers by batch</h2></div>${batchesTableHtml(items)}`;
   }
 
   function renderRecent(stats) {
-    const rows = (stats.recent_placements || []).map((r) => `<tr>
-      <td><button type="button" class="link-btn" data-open-student="${escapeHtml(r.student_key)}">${escapeHtml(r.name)}</button></td>
-      <td>${escapeHtml(r.company)}</td>
-      <td>${formatDash(r.role)}</td>
-      <td class="col-num">${formatDash(r.compensation_raw)}</td>
-      <td class="num">${formatDash(formatDate(r.post_date, r.date_is_approximate))}</td>
-    </tr>`).join("");
     const host = root.querySelector("#ov-recent");
-    host.innerHTML = `<div class="panel-head"><h2 class="section-title">Recent offers</h2></div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Company</th><th>Role</th><th class="col-num">Comp. (est.)</th><th>Post Date</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">No offers yet.</td></tr>'}</tbody></table></div>`;
+    host.innerHTML = `<div class="panel-head"><h2 class="section-title">Recent offers</h2></div>${recentOffersTableHtml(stats.recent_placements)}`;
     for (const btn of host.querySelectorAll("[data-open-student]")) {
       btn.addEventListener("click", () => openStudentDialog(btn.getAttribute("data-open-student"), btn));
     }
@@ -204,51 +185,71 @@ export function renderOverview(root) {
     });
   }
 
+  function handleChartFilter(type, val) {
+    if (type === "branch") {
+      state = patchState(state, { branch: val }, defaults);
+      renderFilterControls();
+      loadData();
+    } else if (type === "company") {
+      window.history.pushState({}, "", `/students?company=${encodeURIComponent(val)}`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    } else if (type === "role") {
+      window.history.pushState({}, "", `/students?q=${encodeURIComponent(val)}`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
+  }
+
   function loadData() {
     if (dataCtrl) dataCtrl.abort();
     if (rankCtrl) rankCtrl.abort();
     if (chartRaf) cancelAnimationFrame(chartRaf);
     dataCtrl = new AbortController();
     const { signal } = dataCtrl;
+    const isFilterReload = hasLoadedOnce;
+    const targets = ["#ov-ranking", "#ov-batches", "#ov-grid-students", "#ov-grid-percent", "#ov-recent"].map((s) => root.querySelector(s));
+    const fadeP = isFilterReload ? Promise.all(targets.map((el) => fadeOut(el, 100))) : Promise.resolve();
+    if (isFilterReload) beginProgress();
     latestBatchCount = null;
     updatePrintMeta();
 
     const params = { batch: state.batch, branch: state.branch };
-    getJson("/api/stats", params, signal).then((stats) => {
+    Promise.all([getJson("/api/stats", params, signal), fadeP]).then(([stats]) => {
       if (aborted || signal.aborted) return;
+      hasLoadedOnce = true;
       renderKpis(stats);
+      renderNewestStrip(stats);
       renderPackages(stats);
       if (rankingView === "table") loadRankingFromCompanies();
       else renderRankingContent(stats.by_company.slice(0, rankingLimit), stats.by_company.length);
       renderRecent(stats);
+      if (isFilterReload) { fadeIn(root.querySelector("#ov-ranking")); fadeIn(root.querySelector("#ov-recent")); }
       chartRaf = requestAnimationFrame(() => {
         if (aborted || signal.aborted) return;
         const box = root.querySelector("#ov-charts");
         if (stats.charts) {
           box.innerHTML = `<div class="panel-head"><h2 class="section-title">Trends and distributions</h2></div><div id="ov-charts-inner"></div>`;
-          renderAllCharts(box.querySelector("#ov-charts-inner"), stats.charts);
-        } else {
-          box.innerHTML = errorStateHtml({ message: "Charts unavailable", retryId: "all" });
-        }
+          renderAllCharts(box.querySelector("#ov-charts-inner"), stats.charts, { onFilter: handleChartFilter });
+        } else box.innerHTML = errorStateHtml({ message: "Charts unavailable", retryId: "all" });
       });
     }).catch((err) => {
       if (aborted || err?.name === "AbortError") return;
       root.querySelector("#ov-kpis").innerHTML = errorStateHtml({ message: err?.detail || "Stats failed", retryId: "all" });
       root.querySelector("#ov-packages").innerHTML = "";
-    });
+    }).finally(() => { if (isFilterReload) finishProgress(); });
 
-    getJson("/api/batches", { branch: state.branch }, signal).then((data) => {
-      if (!aborted && !signal.aborted) renderBatches(data);
+    Promise.all([getJson("/api/batches", { branch: state.branch }, signal), fadeP]).then(([data]) => {
+      if (aborted || signal.aborted) return;
+      renderBatches(data);
+      if (isFilterReload) fadeIn(root.querySelector("#ov-batches"));
     }).catch((err) => {
-      if (!aborted && err?.name !== "AbortError") {
-        root.querySelector("#ov-batches").innerHTML = errorStateHtml({ message: err?.detail || "Batches failed", retryId: "all" });
-      }
+      if (!aborted && err?.name !== "AbortError") root.querySelector("#ov-batches").innerHTML = errorStateHtml({ message: err?.detail || "Batches failed", retryId: "all" });
     });
 
-    getJson("/api/breakdown", params, signal).then((data) => {
+    Promise.all([getJson("/api/breakdown", params, signal), fadeP]).then(([data]) => {
       if (aborted || signal.aborted) return;
       root.querySelector("#ov-grid-students").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch" })}`;
       root.querySelector("#ov-grid-percent").innerHTML = `<div class="panel-head"><h2 class="section-title">Placement percentage grid</h2><span class="muted" style="font-size:var(--text-sm)">Placed distinct students divided by total branch students</span></div>${renderMatrixTable({ items: data.items, mode: "percent", caption: "Placement percentage by branch and batch" })}`;
+      if (isFilterReload) { fadeIn(root.querySelector("#ov-grid-students")); fadeIn(root.querySelector("#ov-grid-percent")); }
     }).catch((err) => {
       if (aborted || err?.name === "AbortError") return;
       root.querySelector("#ov-grid-students").innerHTML = errorStateHtml({ message: err?.detail || "Breakdown failed", retryId: "all" });
@@ -274,6 +275,8 @@ export function renderOverview(root) {
 
   return () => {
     aborted = true;
+    counts.cancelAll();
+    resetProgress();
     if (chartRaf) cancelAnimationFrame(chartRaf);
     metaCtrl.abort();
     if (dataCtrl) dataCtrl.abort();

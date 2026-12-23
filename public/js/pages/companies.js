@@ -7,6 +7,7 @@ import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
 import { renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
+import { beginProgress, fadeIn, fadeOut, finishProgress, resetProgress } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
 
 const SORT_ITEMS = [
@@ -28,6 +29,7 @@ export function renderCompanies(root) {
   let matrixCtrl = null;
   let activeDialog = null;
   let deepLinkHandled = false;
+  let hasLoadedOnce = false;
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
@@ -233,13 +235,24 @@ export function renderCompanies(root) {
   async function loadList() {
     if (activeCtrl) activeCtrl.abort();
     activeCtrl = new AbortController();
-    root.querySelector("#co-results").innerHTML = `<div class="company-tiles-grid">${skeletonCardsHtml(6)}</div>`;
+    const { signal } = activeCtrl;
+    const isFilterReload = hasLoadedOnce;
+    const resEl = root.querySelector("#co-results");
+    if (!isFilterReload) resEl.innerHTML = `<div class="company-tiles-grid">${skeletonCardsHtml(6)}</div>`;
+    const fadeP = isFilterReload ? fadeOut(resEl, 100) : Promise.resolve();
+    if (isFilterReload) beginProgress();
     try {
-      const data = await getJson("/api/companies", {
-        q: state.q, batch: state.batch, sort: state.sort, dir: state.dir,
-        limit: state.limit, offset: (state.page - 1) * state.limit,
-      }, activeCtrl.signal);
+      const [data] = await Promise.all([
+        getJson("/api/companies", {
+          q: state.q, batch: state.batch, sort: state.sort, dir: state.dir,
+          limit: state.limit, offset: (state.page - 1) * state.limit,
+        }, signal),
+        fadeP,
+      ]);
+      if (signal.aborted) return;
+      hasLoadedOnce = true;
       renderTiles(data);
+      if (isFilterReload) fadeIn(resEl);
       if (!deepLinkHandled && initialDeepLinkCompany) {
         deepLinkHandled = true;
         const matchedTile = [...root.querySelectorAll("[data-select-company]")].find(
@@ -249,8 +262,11 @@ export function renderCompanies(root) {
       }
     } catch (err) {
       if (err?.name === "AbortError") return;
-      root.querySelector("#co-results").innerHTML = errorStateHtml({ message: err.detail || "Failed to load companies." });
-      root.querySelector("[data-retry]")?.addEventListener("click", () => loadList());
+      resEl.classList.remove("is-fading-out");
+      resEl.innerHTML = errorStateHtml({ message: err.detail || "Failed to load companies." });
+      resEl.querySelector("[data-retry]")?.addEventListener("click", () => loadList());
+    } finally {
+      if (isFilterReload) finishProgress();
     }
   }
 
@@ -273,6 +289,7 @@ export function renderCompanies(root) {
   getJson("/api/meta").then((m) => { meta = m; renderFilterControls(); }).catch(() => { /* ignore */ });
 
   return () => {
+    resetProgress();
     if (activeCtrl) activeCtrl.abort();
     if (matrixCtrl) matrixCtrl.abort();
     if (activeDialog) activeDialog.close();

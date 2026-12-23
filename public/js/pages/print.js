@@ -11,21 +11,24 @@ export function renderPrint(root) {
   root.innerHTML = `<section class="panel"><p class="muted">Preparing printable placed-students sheet…</p></section>`;
 
   async function loadAllPages() {
-    const all = [];
-    let offset = 0;
-    let total = 0;
-    const stats = await getJson("/api/stats", { batch: state.batch, branch: state.branch }, controller.signal);
-    do {
-      const page = await getJson("/api/students", {
-        q: state.q, batch: state.batch, branch: state.branch,
-        company: state.company, offer_type: state.offer_type,
-        multi_only: state.multi_only ? "1" : "",
-        sort: state.sort, dir: state.dir, limit: 100, offset,
-      }, controller.signal);
-      total = page.total;
-      all.push(...page.items);
-      offset += 100;
-    } while (offset < total && offset < 5000);
+    const baseQuery = {
+      q: state.q, batch: state.batch, branch: state.branch,
+      company: state.company, offer_type: state.offer_type,
+      multi_only: state.multi_only ? "1" : "",
+      sort: state.sort, dir: state.dir, limit: 100,
+    };
+    const [stats, firstPage] = await Promise.all([
+      getJson("/api/stats", { batch: state.batch, branch: state.branch }, controller.signal),
+      getJson("/api/students", { ...baseQuery, offset: 0 }, controller.signal),
+    ]);
+    const total = firstPage.total;
+    const all = [...firstPage.items];
+    const offsets = [];
+    for (let offset = 100; offset < total && offset < 5000; offset += 100) offsets.push(offset);
+    if (offsets.length > 0) {
+      const rest = await Promise.all(offsets.map((offset) => getJson("/api/students", { ...baseQuery, offset }, controller.signal)));
+      for (const page of rest) all.push(...page.items);
+    }
     return { all, total, stats };
   }
 

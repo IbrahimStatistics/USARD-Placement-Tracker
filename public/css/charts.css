@@ -33,8 +33,35 @@
 }
 
 .chart-svg-wrap {
+  position: relative;
   width: 100%;
   overflow-x: auto;
+}
+
+.chart-tooltip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  max-width: min(260px, calc(100% - 8px));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline-strong);
+  background: var(--panel-solid);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration) ease-out;
+}
+
+.chart-tooltip.is-visible {
+  opacity: 1;
 }
 
 .chart-svg {
@@ -78,6 +105,54 @@
 
 .chart-dot {
   fill: var(--accent);
+}
+
+.chart-crosshair {
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+.chart-mark {
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--duration) ease-out;
+}
+
+.chart-mark-hit {
+  fill: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.chart-mark:hover .chart-bar-accent,
+.chart-mark:hover .chart-bar-muted,
+.chart-mark:focus-visible .chart-bar-accent,
+.chart-mark:focus-visible .chart-bar-muted {
+  opacity: 0.8;
+}
+
+.chart-mark:focus-visible .chart-mark-hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.chart-slice {
+  pointer-events: stroke;
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--duration) ease-out;
+}
+
+.chart-slice:hover,
+.chart-slice:focus-visible {
+  opacity: 0.82;
+}
+
+.chart-slice:focus-visible {
+  stroke-width: 28;
+  filter: none;
 }
 
 .chart-legend {

@@ -1,4 +1,4 @@
-import { escapeHtml } from "../format.js";
+import { escapeHtml, formatDash, formatDate, formatPercent } from "../format.js";
 
 export function skeletonRowsHtml(colCount, rowCount = 6) {
   const rows = [];
@@ -131,4 +131,70 @@ export function renderMatrixTable({ items, mode, caption }) {
     <tbody>${bodyRows}</tbody>
     ${footRow}
   </table></div>`;
+}
+
+export function studentTrHtml(s) {
+  const dt = formatDate(s.post_date, s.date_is_approximate);
+  const offerBadge = s.total_offers > 1
+    ? `<span class="badge badge-soft num" aria-label="${s.total_offers} offers">${s.total_offers} offers</span>`
+    : `<span class="num">1</span>`;
+  const typeBadge = s.offer_type && s.offer_type !== "Full-time"
+    ? ` <span class="badge">${escapeHtml(s.offer_type)}</span>`
+    : "";
+  return `<tr class="is-clickable" data-student-key="${escapeHtml(s.student_key)}" tabindex="0">
+    <td class="num">${formatDash(s.enrollment_no)}</td>
+    <td><button type="button" class="link-btn" data-open-student="${escapeHtml(s.student_key)}">${escapeHtml(s.name)}</button></td>
+    <td>${formatDash(s.branch)}</td>
+    <td class="num">${formatDash(s.batch)}</td>
+    <td>${escapeHtml(s.company)}${typeBadge}</td>
+    <td>${formatDash(s.role)}</td>
+    <td class="col-num">${formatDash(s.compensation_raw)}</td>
+    <td>${formatDash(s.confidence)}</td>
+    <td class="num">${formatDash(dt)}</td>
+    <td class="col-num">${offerBadge}</td>
+  </tr>`;
+}
+
+export function studentPlainRowHtml(s) {
+  const dt = formatDate(s.post_date, s.date_is_approximate);
+  const offersText = s.total_offers > 1 ? ` · ${s.total_offers} offers` : "";
+  const metaParts = [s.enrollment_no || "—", s.branch || "—", s.batch || "—", dt || "—"].join(" · ");
+  const aria = `${s.name}, ${s.company}${s.total_offers > 1 ? `, ${s.total_offers} offers` : ""}`;
+  return `<button type="button" class="students-plain-row" data-student-key="${escapeHtml(s.student_key)}" aria-label="${escapeHtml(aria)}">
+    <span class="students-row-l1">
+      <span class="students-row-name">${escapeHtml(s.name)}</span>
+      <span class="students-row-company"><bdi>${escapeHtml(s.company)}</bdi></span>
+    </span>
+    <span class="students-row-l2 num">
+      <span class="students-row-meta">${escapeHtml(metaParts)}</span>${s.total_offers > 1 ? `<span class="students-row-offers">${escapeHtml(offersText)}</span>` : ""}
+    </span>
+  </button>`;
+}
+
+export function rankingBodyHtml(rows, view) {
+  if (rows.length === 0) return `<p class="muted">No companies match this selection.</p>`;
+  if (view === "list") {
+    const maxOffers = Math.max(...rows.map((r) => r.offers_count), 1);
+    return `<ol class="rank-list">${rows.map((c, idx) => {
+      const pct = Math.max(2, (c.offers_count / maxOffers) * 100);
+      return `<li class="rank-item"><span class="muted num">${idx + 1}</span><div><a href="/companies?company=${encodeURIComponent(c.company)}"><strong>${escapeHtml(c.company)}</strong></a><div class="rank-bar-track"><div class="rank-bar-fill" style="width:${pct.toFixed(1)}%"></div></div></div><span class="num">${c.offers_count} <span class="muted">(${c.students_count})</span></span></li>`;
+    }).join("")}</ol>`;
+  }
+  return `<div class="table-wrap"><table class="data-table"><thead><tr><th class="col-num">#</th><th>Company</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Roles</th><th>First post</th><th>Latest post</th></tr></thead><tbody>${rows.map((c, idx) => `<tr><td class="col-num">${idx + 1}</td><td><a href="/companies?company=${encodeURIComponent(c.company)}">${escapeHtml(c.company)}</a></td><td class="col-num">${c.offers_count}</td><td class="col-num">${c.students_count}</td><td class="col-num">${c.roles_count}</td><td class="num">${formatDash(formatDate(c.first_post_date))}</td><td class="num">${formatDash(formatDate(c.latest_post_date))}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+export function batchesTableHtml(items) {
+  const rows = items.map((b) => {
+    const label = b.batch === null ? `<span class="muted">Unspecified</span>` : `<a href="/students?batch=${encodeURIComponent(b.batch)}">${escapeHtml(b.batch)}</a>`;
+    const share = b.placement_share_available
+      ? formatPercent(b.placement_share_percentage)
+      : `<span class="muted" title="Roster size not configured" aria-label="Roster size not configured">—</span>`;
+    return `<tr><th scope="row">${label}</th><td class="col-num">${b.offers}</td><td class="col-num">${b.students}</td><td class="col-num">${share}</td></tr>`;
+  }).join("");
+  return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Batch</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Placement share</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+export function recentOffersTableHtml(items) {
+  const rows = (items || []).map((r) => `<tr><td><button type="button" class="link-btn" data-open-student="${escapeHtml(r.student_key)}">${escapeHtml(r.name)}</button></td><td>${escapeHtml(r.company)}</td><td>${formatDash(r.role)}</td><td class="col-num">${formatDash(r.compensation_raw)}</td><td class="num">${formatDash(formatDate(r.post_date, r.date_is_approximate))}</td></tr>`).join("");
+  return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Company</th><th>Role</th><th class="col-num">Comp. (est.)</th><th>Post Date</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">No offers yet.</td></tr>'}</tbody></table></div>`;
 }

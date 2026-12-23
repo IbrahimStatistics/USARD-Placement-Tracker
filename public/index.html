@@ -9,12 +9,51 @@
   <link rel="preload" href="/fonts/manrope-500.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/manrope-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/manrope-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/css/tokens.css" as="style">
+  <link rel="preload" href="/css/base.css" as="style">
+  <link rel="preload" href="/css/components.css" as="style">
+  <link rel="preload" href="/css/public.css" as="style">
+  <link rel="preload" href="/css/charts.css" as="style">
+  <style>
+    [data-theme="light"]{background:#F4F6F8;color:#12161B}
+    [data-theme="dark"]{background:#0D0F12;color:#E9EBEE}
+    body{margin:0;min-height:100vh;font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:inherit;color:inherit}
+    .site-header{position:sticky;top:0;z-index:40;min-height:58px;border-bottom:1px solid rgba(127,127,127,.18)}
+    .panel{border-radius:16px;border:1px solid rgba(127,127,127,.15);padding:16px}
+    [data-theme="light"] .panel{background:#FBFBFC}
+    [data-theme="dark"] .panel{background:#1C1D20}
+  </style>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/public.css">
   <link rel="stylesheet" href="/css/charts.css">
   <link rel="stylesheet" href="/css/print.css" media="print">
+  <link rel="modulepreload" href="/js/app.js">
+  <link rel="modulepreload" href="/js/router.js">
+  <link rel="modulepreload" href="/js/api.js">
+  <link rel="modulepreload" href="/js/state.js">
+  <link rel="modulepreload" href="/js/format.js">
+  <link rel="modulepreload" href="/js/components/header.js">
+  <link rel="modulepreload" href="/js/components/table.js">
+  <link rel="modulepreload" href="/js/components/dialog.js">
+  <link rel="modulepreload" href="/js/components/combobox.js">
+  <link rel="modulepreload" href="/js/components/pills.js">
+  <link rel="modulepreload" href="/js/components/filterbar.js">
+  <link rel="modulepreload" href="/js/components/pagination.js">
+  <link rel="modulepreload" href="/js/components/empty.js">
+  <link rel="modulepreload" href="/js/components/toast.js">
+  <link rel="modulepreload" href="/js/components/motion.js">
+  <link rel="modulepreload" href="/js/charts/charts.js">
+  <link rel="modulepreload" href="/js/charts/svg.js">
+  <link rel="modulepreload" href="/js/charts/interact.js">
+  <link rel="modulepreload" href="/js/pages/overview.js">
+  <link rel="modulepreload" href="/js/pages/students.js">
+  <link rel="modulepreload" href="/js/pages/companies.js">
+  <link rel="modulepreload" href="/js/pages/timeline.js">
+  <link rel="modulepreload" href="/js/pages/about.js">
+  <link rel="modulepreload" href="/js/pages/print.js">
+  <link rel="modulepreload" href="/js/pages/notfound.js">
   <script>
     (function () {
       try {
