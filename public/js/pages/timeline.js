@@ -1,6 +1,7 @@
 import { getJson } from "../api.js";
-import { escapeHtml, formatDate, formatNumber } from "../format.js";
-import { patchState, readState } from "../state.js";
+import { escapeHtml, formatDate, formatNumber, formatScopeLine } from "../format.js";
+import { CURRENT_BATCH, patchState, readState } from "../state.js";
+import { renderFilterBar } from "../components/filterbar.js";
 import { renderPagination } from "../components/pagination.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { skeletonCardsHtml } from "../components/table.js";
@@ -27,29 +28,62 @@ function driveHtml(drive) {
     </li>`;
 }
 
-function placementsHtml(data) {
-  const groups = data.groups || [];
-  if (groups.length === 0) {
-    return emptyStateHtml({
-      title: "No placements recorded yet",
-      message: "Placements appear here as soon as the first workbook is imported.",
-    });
-  }
-  const totals = data.totals || {};
-  const summary = `<p class="muted" style="font-size:var(--text-sm)">${formatNumber(totals.companies || 0)} companies · ${formatNumber(totals.offers || 0)} offers · ${formatNumber(totals.students || 0)} students</p>`;
-  const list = groups
-    .map((group) => {
-      const dt = formatDate(group.date, group.is_approximate);
-      return `<li class="tl-node">
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function periodOf(isoDate) {
+  const raw = String(isoDate || "");
+  const year = raw.slice(0, 4);
+  const monthIndex = Number(raw.slice(5, 7)) - 1;
+  return { year, month: MONTH_NAMES[monthIndex] || "" };
+}
+
+function dateNodeHtml(group) {
+  const dt = formatDate(group.date, group.is_approximate);
+  return `<li class="tl-node tl-node--date">
         <span class="tl-dot" aria-hidden="true"></span>
         <div class="tl-node-body">
-          <h2 class="tl-date num">${escapeHtml(dt)}</h2>
+          <h4 class="tl-date num">${escapeHtml(dt)}</h4>
           <ul class="timeline-drives">${group.drives.map(driveHtml).join("")}</ul>
         </div>
       </li>`;
-    })
-    .join("");
-  return `${summary}<ol class="tl-spine">${list}</ol>`;
+}
+
+function placementsHtml(data, hasFilter = false) {
+  const groups = data.groups || [];
+  if (groups.length === 0) {
+    return emptyStateHtml(hasFilter
+      ? { title: "Nothing matches these filters", message: "Try another batch or branch, or set both back to all." }
+      : { title: "No placements recorded yet", message: "Placements appear here as soon as the first workbook is imported." });
+  }
+  const totals = data.totals || {};
+  const summary = `<p class="muted" style="font-size:var(--text-sm)">${formatNumber(totals.companies || 0)} companies · ${formatNumber(totals.offers || 0)} offers · ${formatNumber(totals.students || 0)} students</p>`;
+  const parts = [];
+  let currentYear = null;
+  let currentMonth = null;
+  for (const group of groups) {
+    const { year, month } = periodOf(group.date);
+    if (year !== currentYear) {
+      currentYear = year;
+      currentMonth = null;
+      parts.push(`<li class="tl-node tl-node--year">
+        <span class="tl-dot tl-dot--year" aria-hidden="true"></span>
+        <div class="tl-node-body"><h2 class="tl-period tl-period--year num">${escapeHtml(year)}</h2></div>
+      </li>`);
+    }
+    if (month !== currentMonth) {
+      currentMonth = month;
+      parts.push(`<li class="tl-node tl-node--month">
+        <span class="tl-dot tl-dot--month" aria-hidden="true"></span>
+        <div class="tl-node-body"><h3 class="tl-period tl-period--month">${escapeHtml(month)}</h3></div>
+      </li>`);
+    }
+    parts.push(dateNodeHtml(group));
+  }
+
+  return `${summary}<ol class="tl-spine">${parts.join("")}</ol>`;
 }
 
 function announcementsHtml(items) {
@@ -80,17 +114,21 @@ function announcementsHtml(items) {
 }
 
 export function renderTimeline(root) {
-  const defaults = { view: "placements", limit: 25 };
+  const defaults = { batch: CURRENT_BATCH, view: "placements", limit: 25 };
   let state = readState(window.location.search, defaults);
   if (!VIEWS.includes(state.view)) {
     state = patchState(state, { view: "placements" }, defaults);
   }
+  let meta = { batches: [], branches: [] };
+  let filterCleanup = null;
   const controller = new AbortController();
+  const metaCtrl = new AbortController();
 
-  root.className = "container page-main";
+  root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
     <div class="page-header">
       <h1 class="page-title">Timeline</h1>
+      <p class="scope-line muted" id="tl-scope"></p>
       <p class="muted" style="font-size:var(--text-sm)">Every placement drive, newest first. Month-only dates appear as mm-yyyy.</p>
     </div>
     <div class="pill-group" style="margin-bottom:var(--space-4)">
@@ -99,6 +137,7 @@ export function renderTimeline(root) {
         <button type="button" class="chip-btn" data-tl-view="announcements" aria-pressed="false">Announcements</button>
       </div>
     </div>
+    <div id="tl-filters"></div>
     <div id="tl-list">${skeletonCardsHtml(4)}</div>
     <div id="tl-pages"></div>
   `;
@@ -107,6 +146,22 @@ export function renderTimeline(root) {
   const pagesEl = root.querySelector("#tl-pages");
   const viewButtons = [...root.querySelectorAll("[data-tl-view]")];
 
+  function renderFilterControls() {
+    const scopeEl = root.querySelector("#tl-scope");
+    if (scopeEl) scopeEl.textContent = formatScopeLine(state);
+    if (filterCleanup) { filterCleanup(); filterCleanup = null; }
+    const filtersEl = root.querySelector("#tl-filters");
+    if (state.view !== "placements") { filtersEl.innerHTML = ""; return; }
+    filterCleanup = renderFilterBar(filtersEl, {
+      state,
+      meta,
+      defaults,
+      fields: { batch: true, branch: true },
+      onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); load(); },
+      onClear: () => { state = patchState(state, { batch: CURRENT_BATCH, branch: "" }, defaults); renderFilterControls(); load(); },
+    });
+  }
+
   function syncToggle() {
     for (const btn of viewButtons) {
       btn.setAttribute("aria-pressed", btn.getAttribute("data-tl-view") === state.view ? "true" : "false");
@@ -114,8 +169,8 @@ export function renderTimeline(root) {
   }
 
   async function loadPlacements() {
-    const data = await getJson("/api/timeline", {}, controller.signal);
-    listEl.innerHTML = placementsHtml(data);
+    const data = await getJson("/api/timeline", { batch: state.batch, branch: state.branch }, controller.signal);
+    listEl.innerHTML = placementsHtml(data, Boolean(state.batch || state.branch));
     pagesEl.innerHTML = "";
   }
 
@@ -155,6 +210,7 @@ export function renderTimeline(root) {
       const next = btn.getAttribute("data-tl-view");
       if (next === state.view) return;
       state = patchState(state, { view: next, page: 1 }, defaults);
+      renderFilterControls();
       listEl.innerHTML = skeletonCardsHtml(4);
       load();
     });
@@ -165,6 +221,16 @@ export function renderTimeline(root) {
     if (btn) openStudentDialog(btn.getAttribute("data-student-key"), btn);
   });
 
+  renderFilterControls();
   load();
-  return () => controller.abort();
+  getJson("/api/meta", null, metaCtrl.signal).then((m) => {
+    meta = m;
+    renderFilterControls();
+  }).catch(() => { /* keep empty filter options */ });
+
+  return () => {
+    controller.abort();
+    metaCtrl.abort();
+    if (filterCleanup) filterCleanup();
+  };
 }

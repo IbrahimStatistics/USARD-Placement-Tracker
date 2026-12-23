@@ -126,7 +126,7 @@ export async function handler(event) {
     }
     if (route === "/timeline") {
       methodCheck(method, ["GET"]);
-      return applyPublicCache(json(200, await getPlacementTimeline(db)), route, method, query);
+      return applyPublicCache(json(200, await getPlacementTimeline(db, query)), route, method, query);
     }
 
     if (route === "/agent/whoami") {

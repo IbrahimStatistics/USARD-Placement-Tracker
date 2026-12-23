@@ -97,13 +97,17 @@ export function formatActiveFilters(state) {
   return parts.length > 0 ? parts.join(" · ") : "None (all records)";
 }
 
-export function countActiveFilters(state) {
+export function formatScopeLine(state = {}) {
+  const batch = state.batch || "All batches";
+  const branch = state.branch || "All branches";
+  return `Batch ${batch} · ${branch}`;
+}
+
+export function countActiveFilters(state, defaults = {}) {
   let n = 0;
-  if (state.q) n += 1;
-  if (state.batch) n += 1;
-  if (state.branch) n += 1;
-  if (state.company) n += 1;
-  if (state.offer_type) n += 1;
-  if (state.multi_only) n += 1;
+  for (const key of ["q", "batch", "branch", "company", "offer_type"]) {
+    if (state[key] && state[key] !== defaults[key]) n += 1;
+  }
+  if (state.multi_only && !defaults.multi_only) n += 1;
   return n;
 }

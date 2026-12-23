@@ -1,6 +1,6 @@
 import { getJson } from "../api.js";
-import { escapeHtml, formatActiveFilters, formatDash, formatDate, formatDateTimeAsDate, formatLpa, formatNumber, formatPercent, formatRelativeAge } from "../format.js";
-import { buildHref, patchState, readState } from "../state.js";
+import { escapeHtml, formatActiveFilters, formatDash, formatDate, formatDateTimeAsDate, formatLpa, formatNumber, formatPercent, formatRelativeAge, formatScopeLine } from "../format.js";
+import { CURRENT_BATCH, buildHref, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
@@ -9,7 +9,7 @@ import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, kp
 import { renderAllCharts } from "../charts/charts.js";
 
 export function renderOverview(root) {
-  const defaults = { sort: "post_date", dir: "desc", limit: 25 };
+  const defaults = { batch: CURRENT_BATCH, sort: "post_date", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
   let rankingLimit = 10;
   let rankingMode = "10";
@@ -29,6 +29,7 @@ export function renderOverview(root) {
   root.innerHTML = `
     <div class="page-header">
       <h1 class="page-title">Overview</h1>
+      <p class="scope-line muted" id="ov-scope"></p>
       <p class="freshness-line" id="ov-freshness">Loading freshness…</p>
       <p class="print-only-meta" id="ov-print-meta"></p>
     </div>
@@ -173,15 +174,18 @@ export function renderOverview(root) {
   }
 
   function renderFilterControls() {
+    const scopeEl = root.querySelector("#ov-scope");
+    if (scopeEl) scopeEl.textContent = formatScopeLine(state);
     if (filterCleanup) filterCleanup();
     const printHref = buildHref("/print", state, defaults);
     filterCleanup = renderFilterBar(root.querySelector("#ov-filters"), {
       state,
       meta: latestMeta,
+      defaults,
       fields: { batch: true, branch: true },
       actionsHtml: `<a class="btn btn-sm" href="${printHref}">Print placed students</a>`,
       onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); loadData(); },
-      onClear: () => { state = patchState(state, { batch: "", branch: "" }, defaults); renderFilterControls(); loadData(); },
+      onClear: () => { state = patchState(state, { batch: CURRENT_BATCH, branch: "" }, defaults); renderFilterControls(); loadData(); },
     });
   }
 

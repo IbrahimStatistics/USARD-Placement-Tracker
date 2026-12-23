@@ -1,6 +1,6 @@
 import { getBlob, getJson } from "../api.js";
-import { formatActiveFilters, formatDate, formatNumber } from "../format.js";
-import { buildHref, patchState, readState } from "../state.js";
+import { formatActiveFilters, formatDate, formatNumber, formatScopeLine } from "../format.js";
+import { CURRENT_BATCH, buildHref, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
@@ -18,7 +18,7 @@ const PHONE_SORT_ITEMS = [
 ];
 
 export function renderStudents(root) {
-  const defaults = { sort: "post_date", dir: "desc", limit: 25 };
+  const defaults = { batch: CURRENT_BATCH, sort: "post_date", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
   let meta = { batches: [], branches: [], companies: [], offer_types: [] };
   let filterCleanup = null;
@@ -34,6 +34,7 @@ export function renderStudents(root) {
   root.innerHTML = `
     <div class="page-header">
       <h1 class="page-title">Students</h1>
+      <p class="scope-line muted" id="st-scope"></p>
       <p class="caveat-line">Expected compensation is a company and role-level estimate, not each student's actual offer.</p>
       <p class="print-only-meta" id="st-print-meta"></p>
     </div>
@@ -44,6 +45,8 @@ export function renderStudents(root) {
   `;
 
   function renderFilterControls() {
+    const scopeEl = root.querySelector("#st-scope");
+    if (scopeEl) scopeEl.textContent = formatScopeLine(state);
     if (filterCleanup) filterCleanup();
     const printHref = buildHref("/print", state, defaults);
     const actionsHtml = `
@@ -54,11 +57,12 @@ export function renderStudents(root) {
     filterCleanup = renderFilterBar(root.querySelector("#st-filters"), {
       state,
       meta,
+      defaults,
       fields: { search: true, batch: true, branch: true, company: true, offerType: true, multiOnly: true },
       actionsHtml,
       onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); loadList(); },
       onClear: () => {
-        state = patchState(state, { q: "", batch: "", branch: "", company: "", offer_type: "", multi_only: false }, defaults);
+        state = patchState(state, { q: "", batch: CURRENT_BATCH, branch: "", company: "", offer_type: "", multi_only: false }, defaults);
         renderFilterControls();
         loadList();
       },
@@ -124,7 +128,7 @@ export function renderStudents(root) {
       const msg = state.q ? `No students match "${state.q}". Clear filters to see all placed students.` : "No students match the selected filters.";
       resEl.innerHTML = emptyStateHtml({ title: "Nothing matches", message: msg, actionLabel: "Clear filters", actionId: "clear" });
       resEl.querySelector('[data-empty-action="clear"]')?.addEventListener("click", () => {
-        state = patchState(state, { q: "", batch: "", branch: "", company: "", offer_type: "", multi_only: false }, defaults);
+        state = patchState(state, { q: "", batch: CURRENT_BATCH, branch: "", company: "", offer_type: "", multi_only: false }, defaults);
         renderFilterControls();
         loadList();
       });

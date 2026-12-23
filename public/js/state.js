@@ -1,6 +1,14 @@
+// The batch currently on campus. Every tab opens on it; the "All batches" pill in the
+// filter shows the rest. Bump this line when the next batch is admitted.
+export const CURRENT_BATCH = "2023-27";
+
+// "all" in the URL means the reader cleared the batch or branch pills on purpose,
+// which is different from leaving the default in place.
+const ALL = "all";
+
 const DEFAULTS = {
   q: "",
-  batch: "",
+  batch: CURRENT_BATCH,
   branch: "",
   company: "",
   offer_type: "",
@@ -14,6 +22,12 @@ const DEFAULTS = {
 
 const FILTER_KEYS = new Set(["q", "batch", "branch", "company", "offer_type", "multi_only", "limit"]);
 
+function readParam(params, key, fallback) {
+  const raw = params.get(key);
+  if (raw === null) return fallback;
+  return raw === ALL ? "" : raw;
+}
+
 export function readState(search = window.location.search, overrides = {}) {
   const params = new URLSearchParams(search);
   const base = { ...DEFAULTS, ...overrides };
@@ -22,8 +36,8 @@ export function readState(search = window.location.search, overrides = {}) {
   const multiRaw = (params.get("multi_only") || "").toLowerCase();
   return {
     q: params.get("q") || "",
-    batch: params.get("batch") || "",
-    branch: params.get("branch") || "",
+    batch: readParam(params, "batch", base.batch),
+    branch: readParam(params, "branch", base.branch),
     company: params.get("company") || "",
     offer_type: params.get("offer_type") || "",
     multi_only: multiRaw === "true" || multiRaw === "1",
@@ -39,8 +53,10 @@ export function serializeState(state, defaults = {}) {
   const base = { ...DEFAULTS, ...defaults };
   const params = new URLSearchParams();
   if (state.q) params.set("q", state.q);
-  if (state.batch) params.set("batch", state.batch);
-  if (state.branch) params.set("branch", state.branch);
+  const batchValue = state.batch || ALL;
+  const branchValue = state.branch || ALL;
+  if (batchValue !== (base.batch || ALL)) params.set("batch", batchValue);
+  if (branchValue !== (base.branch || ALL)) params.set("branch", branchValue);
   if (state.company) params.set("company", state.company);
   if (state.offer_type) params.set("offer_type", state.offer_type);
   if (state.multi_only) params.set("multi_only", "1");

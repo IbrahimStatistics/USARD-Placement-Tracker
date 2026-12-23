@@ -1,5 +1,6 @@
 import { queryAll } from "./db.mjs";
 import { studentKeySql } from "./identity.mjs";
+import { normalizeFilter } from "./normalize.mjs";
 
 function compareText(a, b) {
   return String(a).localeCompare(String(b), "en", { sensitivity: "base" });
@@ -10,7 +11,14 @@ function compareText(a, b) {
  * Month-only dates are stored as the first of the month with date_is_approximate = 1,
  * so they sort to the start of their month without any special casing here.
  */
-export async function getPlacementTimeline(db) {
+export async function getPlacementTimeline(db, query = {}) {
+  const batch = normalizeFilter(query.batch);
+  const branch = normalizeFilter(query.branch);
+  const conds = ["p.post_date IS NOT NULL", "trim(p.post_date) <> ''"];
+  const args = [];
+  if (batch) { conds.push("p.batch = ?"); args.push(batch); }
+  if (branch) { conds.push("p.branch = ?"); args.push(branch); }
+
   const rows = await queryAll(
     db,
     `SELECT p.post_date           AS post_date,
@@ -21,10 +29,11 @@ export async function getPlacementTimeline(db) {
             p.branch              AS branch,
             ${studentKeySql("p.enrollment_no", "p.name")} AS student_key
        FROM placements p
-      WHERE p.post_date IS NOT NULL AND trim(p.post_date) <> ''
+      WHERE ${conds.join(" AND ")}
       ORDER BY p.post_date DESC,
                lower(trim(p.company)) ASC,
-               lower(trim(p.name)) ASC`
+               lower(trim(p.name)) ASC`,
+    args
   );
 
   const groups = new Map();

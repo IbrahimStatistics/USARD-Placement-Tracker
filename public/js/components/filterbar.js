@@ -47,8 +47,8 @@ function buildFieldsHtml({ state, meta, fields }) {
   return parts.join("");
 }
 
-export function renderFilterBar(container, { state, meta, fields, actionsHtml = "", onChange, onClear, mobileSheet = true }) {
-  const activeCount = countActiveFilters(state);
+export function renderFilterBar(container, { state, meta, fields, actionsHtml = "", onChange, onClear, mobileSheet = true, defaults = {} }) {
+  const activeCount = countActiveFilters(state, defaults);
   const multiToggleHtml = fields.multiOnly
     ? `<button type="button" class="chip-btn" data-action="multi-only" aria-pressed="${state.multi_only ? "true" : "false"}">Multiple offers</button>`
     : "";

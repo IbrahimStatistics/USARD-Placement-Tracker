@@ -1,6 +1,6 @@
 import { getJson } from "../api.js";
-import { escapeHtml, formatDash, formatDate } from "../format.js";
-import { patchState, readState } from "../state.js";
+import { escapeHtml, formatDash, formatDate, formatScopeLine } from "../format.js";
+import { CURRENT_BATCH, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { openDialog, openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
@@ -18,7 +18,7 @@ const SORT_ITEMS = [
 ];
 
 export function renderCompanies(root) {
-  const defaults = { sort: "offers_count", dir: "desc", limit: 25 };
+  const defaults = { batch: CURRENT_BATCH, sort: "offers_count", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
   const initialDeepLinkCompany = state.company || "";
   let meta = { batches: [] };
@@ -33,7 +33,7 @@ export function renderCompanies(root) {
 
   root.className = "container page-main has-mobile-fab";
   root.innerHTML = `
-    <div class="page-header"><h1 class="page-title">Companies</h1></div>
+    <div class="page-header"><h1 class="page-title">Companies</h1><p class="scope-line muted" id="co-scope"></p></div>
     <div id="co-filters"></div>
     <div class="company-sort-bar" id="co-sort-bar"></div>
     <div id="co-results" aria-live="polite"></div>
@@ -51,23 +51,23 @@ export function renderCompanies(root) {
   }
 
   function renderFilterControls() {
+    const scopeEl = root.querySelector("#co-scope");
+    if (scopeEl) scopeEl.textContent = formatScopeLine(state);
     if (filterCleanup) filterCleanup();
     filterCleanup = renderFilterBar(root.querySelector("#co-filters"), {
       state: { ...state, company: "" },
       meta,
+      defaults,
       fields: { search: true, searchPlaceholder: "Search company name", batch: true },
       actionsHtml: `<button type="button" class="chip-btn" data-action="show-all" aria-pressed="${state.limit === 100 ? "true" : "false"}">Show up to 100</button>`,
       onChange: (patch) => { state = patchState(state, { ...patch, company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
-      onClear: () => { state = patchState(state, { q: "", batch: "", company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
+      onClear: () => { state = patchState(state, { q: "", batch: CURRENT_BATCH, company: "" }, defaults); renderFilterControls(); loadList(); loadMatrix(); },
     });
-    const showAllBtn = root.querySelector('[data-action="show-all"]');
-    if (showAllBtn) {
-      showAllBtn.addEventListener("click", () => {
-        state = patchState(state, { limit: state.limit === 100 ? 25 : 100, page: 1, company: "" }, defaults);
-        renderFilterControls();
-        loadList();
-      });
-    }
+    root.querySelector('[data-action="show-all"]')?.addEventListener("click", () => {
+      state = patchState(state, { limit: state.limit === 100 ? 25 : 100, page: 1, company: "" }, defaults);
+      renderFilterControls();
+      loadList();
+    });
   }
 
   function renderSortBar() {

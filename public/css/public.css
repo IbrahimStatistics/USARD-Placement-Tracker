@@ -3,6 +3,13 @@
   color: var(--text-3);
 }
 
+.scope-line {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  margin-top: calc(var(--space-1) * -1);
+  letter-spacing: 0.01em;
+}
+
 .newest-strip {
   display: flex;
   align-items: center;
@@ -806,5 +813,67 @@
   }
   .tl-date {
     font-size: var(--text-base);
+  }
+}
+
+.tl-node--year {
+  padding-bottom: var(--space-4);
+}
+
+.tl-node--month {
+  padding-bottom: var(--space-4);
+}
+
+.tl-node--date {
+  padding-bottom: var(--space-6);
+}
+
+.tl-period {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.tl-period--year {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tl-period--month {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.tl-dot--year {
+  left: -27px;
+  top: 4px;
+  width: 14px;
+  height: 14px;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.tl-dot--month {
+  left: -24px;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  background: var(--hairline-strong);
+  border-color: var(--hairline-strong);
+}
+
+@media (max-width: 767px) {
+  .tl-dot--year {
+    left: -23px;
+    top: 3px;
+    width: 12px;
+    height: 12px;
+  }
+  .tl-dot--month {
+    left: -21px;
+    top: 5px;
   }
 }
