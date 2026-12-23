@@ -7,7 +7,7 @@ import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixT
 import { errorStateHtml } from "../components/empty.js";
 import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, kpiItemHtml, resetProgress } from "../components/motion.js";
 import { renderAllCharts } from "../charts/charts.js";
-import { OFFICIAL_2025_26 } from "../official-report.js";
+import { OFFICIAL_2025_26, officialAveragePackage } from "../official-report.js";
 
 export function renderOverview(root) {
   const defaults = { batch: CURRENT_BATCH, sort: "post_date", dir: "desc", limit: 25 };
@@ -90,19 +90,27 @@ export function renderOverview(root) {
 
   function renderPackages(stats) {
     const count = stats.verified_compensation_count || 0;
+    // The report publishes an average package, never a student list, so this is the
+    // one figure on the page that can come from it. Everything else stays computed
+    // from the site's own rows.
+    const officialAvg = officialAveragePackage(state.batch, state.branch);
     const head = `<div class="panel-head"><h2 class="section-title">Packages</h2><span class="muted num" style="font-size:var(--text-sm)">${count} verified annual package${count === 1 ? "" : "s"}</span></div>`;
     const host = root.querySelector("#ov-packages");
-    if (count === 0) {
+    if (count === 0 && !officialAvg) {
       host.innerHTML = `${head}<p class="muted">No verified annual packages are available for this selection. Monthly stipends, unknown periods, and flagged rows are excluded.</p>`;
       return;
     }
+    const avgValue = officialAvg ? officialAvg.value : stats.average_package;
+    const avgNote = officialAvg
+      ? `<span class="badge badge--official">Official report</span> ${escapeHtml(officialAvg.note)}`
+      : "Midpoint mean";
     host.innerHTML = `${head}<div class="pkg-grid">
-      ${kpiItemHtml({ key: "avg", label: "Average package", finalText: formatLpa(stats.average_package), note: "Midpoint mean" })}
-      ${kpiItemHtml({ key: "med", label: "Median package", finalText: formatLpa(stats.median_package), note: "Midpoint median" })}
-      ${kpiItemHtml({ key: "hi", label: "Highest package", finalText: formatLpa(stats.highest_package), note: "Upper range bound", accent: true })}
-      ${kpiItemHtml({ key: "lo", label: "Lowest package", finalText: formatLpa(stats.lowest_package), note: "Lower range bound" })}
-    </div><p class="caveat-line" style="margin-top:var(--space-3)">Covers verified annual packages only. Monthly stipends, unknown periods, and rows flagged for review are excluded.</p>`;
-    counts.animate(host.querySelector('[data-count-key="avg"]'), "avg", stats.average_package, formatLpa);
+      ${kpiItemHtml({ key: "avg", label: "Average package", finalText: formatLpa(avgValue) ?? "—", note: avgNote, title: officialAvg ? escapeHtml(officialAvg.title) : "" })}
+      ${kpiItemHtml({ key: "med", label: "Median package", finalText: formatLpa(stats.median_package) ?? "—", note: "Midpoint median" })}
+      ${kpiItemHtml({ key: "hi", label: "Highest package", finalText: formatLpa(stats.highest_package) ?? "—", note: "Upper range bound", accent: true })}
+      ${kpiItemHtml({ key: "lo", label: "Lowest package", finalText: formatLpa(stats.lowest_package) ?? "—", note: "Lower range bound" })}
+    </div><p class="caveat-line" style="margin-top:var(--space-3)">Student counts and placement percentages come from students identified in public placement posts and sources. The average package comes from the official USAR/USARD placement report where one exists.</p><p class="caveat-line">Covers verified annual packages only. Monthly stipends, unknown periods, and rows flagged for review are excluded.</p>`;
+    counts.animate(host.querySelector('[data-count-key="avg"]'), "avg", avgValue, formatLpa);
     counts.animate(host.querySelector('[data-count-key="med"]'), "med", stats.median_package, formatLpa);
     counts.animate(host.querySelector('[data-count-key="hi"]'), "hi", stats.highest_package, formatLpa);
     counts.animate(host.querySelector('[data-count-key="lo"]'), "lo", stats.lowest_package, formatLpa);
