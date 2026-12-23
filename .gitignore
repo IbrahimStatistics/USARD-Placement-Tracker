@@ -10,3 +10,4 @@ local.db-wal
 *.db-wal
 .DS_Store
 Thumbs.db
+*.patch
