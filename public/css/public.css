@@ -556,6 +556,40 @@
   letter-spacing: -0.02em;
 }
 
+.company-logo-plate--lg {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+
+.inline-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.company-tile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.company-tile-head .company-tile-title {
+  flex: 1 1 auto;
+}
+
+.company-tile-head .company-logo-plate {
+  margin-top: 1px;
+}
+
+.company-logo-plate--lg .company-logo-img {
+  width: 40px;
+  height: 40px;
+}
+
 .company-name-row {
   display: inline-flex;
   align-items: center;

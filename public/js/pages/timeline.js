@@ -1,5 +1,5 @@
 import { getJson } from "../api.js";
-import { escapeHtml, formatDate, formatNumber, formatScopeLine } from "../format.js";
+import { escapeHtml, formatDate, formatNumber, formatScopeLine, linkifyText } from "../format.js";
 import { CURRENT_BATCH, hrefWith, patchState, readState } from "../state.js";
 import { renderFilterBar } from "../components/filterbar.js";
 import { renderPagination } from "../components/pagination.js";
@@ -108,7 +108,7 @@ function announcementsHtml(items, state = {}) {
             <span class="badge num">${escapeHtml(dt)}</span>
           </div>
         </div>
-        <p class="text-2" style="white-space:pre-line">${escapeHtml(a.body)}</p>
+        <p class="text-2" style="white-space:pre-line">${linkifyText(a.body)}</p>
       </li>`;
     })
     .join("")}</ol>`;

@@ -10,6 +10,17 @@ export function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+export function linkifyText(value) {
+  const safe = escapeHtml(String(value == null ? "" : value));
+  return safe.replace(/\bhttps?:\/\/[^\s<]+/gi, (raw) => {
+    const tailMatch = raw.match(/[.,;:!?)\]]+$/);
+    const tail = tailMatch ? tailMatch[0] : "";
+    const url = tail ? raw.slice(0, -tail.length) : raw;
+    if (!url || url.length < 9) return raw;
+    return `<a class="inline-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${tail}`;
+  });
+}
+
 export function formatDash(value) {
   if (value === null || value === undefined || value === "") {
     return `<span class="muted" aria-label="Not available">${DASH}</span>`;

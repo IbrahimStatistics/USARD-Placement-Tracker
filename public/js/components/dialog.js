@@ -6,7 +6,7 @@ const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:
 const dialogStack = [];
 let dialogSeq = 0;
 
-export function openDialog({ title, contentEl, triggerEl = null, onClose = null, subHeaderEl = null }) {
+export function openDialog({ title, contentEl, triggerEl = null, onClose = null, subHeaderEl = null, titleLeadHtml = "" }) {
   const previousFocus = triggerEl || document.activeElement;
   const backdrop = document.createElement("div");
   backdrop.className = "dialog-backdrop";
@@ -19,7 +19,7 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
 
   const head = document.createElement("div");
   head.className = "dialog-head";
-  head.innerHTML = `<h2 id="${titleId}" class="section-title">${escapeHtml(title)}</h2>
+  head.innerHTML = `<h2 id="${titleId}" class="section-title">${titleLeadHtml || ""}<span class="dialog-title-text">${escapeHtml(title)}</span></h2>
     <button type="button" class="btn btn-icon" data-dialog-close aria-label="Close dialog">Close</button>`;
 
   const bodyWrap = document.createElement("div");

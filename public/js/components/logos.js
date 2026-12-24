@@ -42,11 +42,13 @@ export function loadLogoManifest() {
   return manifestPromise;
 }
 
-export function companyLogoHtml(companyName, manifest = manifestCache) {
+export function companyLogoHtml(companyName, manifest = manifestCache, size = 28) {
   const name = String(companyName || "");
+  const px = Number(size) > 28 ? Number(size) : 28;
+  const plateClass = px > 28 ? "company-logo-plate company-logo-plate--lg" : "company-logo-plate";
   const file = manifest && Object.prototype.hasOwnProperty.call(manifest, name) ? manifest[name] : "";
   if (file) {
-    return `<span class="company-logo-plate" aria-hidden="true"><img class="company-logo-img" src="/logos/${encodeURIComponent(file)}" alt="" width="28" height="28" loading="lazy" decoding="async"></span>`;
+    return `<span class="${plateClass}" aria-hidden="true"><img class="company-logo-img" src="/logos/${encodeURIComponent(file)}" alt="" width="${px}" height="${px}" loading="lazy" decoding="async"></span>`;
   }
-  return `<span class="company-logo-plate" aria-hidden="true"><span class="company-logo-initials" style="color:${initialsColor(name)}">${escapeHtml(companyInitials(name))}</span></span>`;
+  return `<span class="${plateClass}" aria-hidden="true"><span class="company-logo-initials" style="color:${initialsColor(name)}${px > 28 ? ";font-size:15px" : ""}">${escapeHtml(companyInitials(name))}</span></span>`;
 }
