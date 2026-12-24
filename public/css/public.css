@@ -556,11 +556,27 @@
   letter-spacing: -0.02em;
 }
 
-.company-logo-plate--lg {
-  flex: 0 0 40px;
-  width: 40px;
-  height: 40px;
+.company-logo-plate--tile {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   border-radius: 9px;
+}
+
+.company-logo-plate--tile .company-logo-img {
+  width: 36px;
+  height: 36px;
+}
+
+.company-logo-plate--tile .company-logo-initials {
+  font-size: 14px;
+}
+
+.company-logo-plate--lg {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
 }
 
 .inline-link {
@@ -586,8 +602,12 @@
 }
 
 .company-logo-plate--lg .company-logo-img {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+}
+
+.company-logo-plate--lg .company-logo-initials {
+  font-size: 17px;
 }
 
 .company-name-row {

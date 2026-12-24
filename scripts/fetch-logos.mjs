@@ -113,8 +113,9 @@ export const SOURCES = {
     note: "amarujala.com only publishes a smiley touch icon; the Hindi wordmark in this file came from the earlier verified repo asset",
   },
   "Anzo Controls": {
-    site: null,
-    note: "anzocontrols.com publishes India Glycols Limited's mark as its own logo; unusable",
+    site: "https://www.anzocontrols.com/",
+    logo: ["https://anzocontrols.com/wp-content/uploads/2024/10/Client_logo_anzo-removebg-preview-2.png"],
+    note: "white 'ANZO CONTROLS' wordmark inside segmented ring recolored to dark slate for light-plate legibility",
   },
   "Atlanta Systems": { site: "https://www.atlantasys.com/" },
   AutoZone: {
@@ -124,11 +125,19 @@ export const SOURCES = {
   },
   Aveoearth: { site: "https://www.aveoearth.com/", logo: ["https://www.aveoearth.com/logo.png"] },
   "AVL India": {
-    site: null,
-    note: "avl.com publishes only a decorative touch icon, not the AVL mark; needs a hand-pinned asset URL",
+    site: "https://www.avl.com/",
+    logo: ["https://upload.wikimedia.org/wikipedia/commons/5/54/AVL_List_Logo_new.svg"],
+    note: "official AVL List GmbH mark from Wikimedia Commons",
   },
-  "BARD Robotics and Automation": { site: "http://bardrobotics.com/" },
-  "Biomimicry Technologies": { site: "https://www.biomimeticstechnologies.com/" },
+  "BARD Robotics and Automation": {
+    site: "http://bardrobotics.com/",
+    logo: ["http://bardrobotics.com/wp-content/uploads/2025/11/Picture9-1-e1763907058316.webp"],
+    note: "official site header logo with white background dropped",
+  },
+  "Biomimicry Technologies": {
+    site: null,
+    note: "biomimeticstechnologies.com is Biomimetics Technologies Inc. (unrelated); no public logo found for Indian entity",
+  },
   BitQit: { site: "https://www.bitqit.com/", logo: ["https://www.bitqit.com/imgs/logo-7.png"] },
   Capgemini: { site: "https://www.capgemini.com/" },
   "Career Plan B": { site: "https://www.careerplanb.co/" },
@@ -139,8 +148,9 @@ export const SOURCES = {
   },
   Codeyoung: { site: "https://www.codeyoung.com/", logo: ["https://www.codeyoung.com/images/primary_logo.png"] },
   "Coding Ninjas": {
-    site: null,
-    note: "codingninjas.com header exposes partner logos before its own mark; needs a hand-pinned asset URL",
+    site: "https://www.codingninjas.com/",
+    logo: ["https://files.codingninjas.com/new-cn-logos-31142.svg"],
+    note: "official codingninjas.com SVG with white wordmark fill changed to #18181b for light-plate legibility",
   },
   Cognizant: {
     site: "https://www.cognizant.com/",
@@ -154,7 +164,11 @@ export const SOURCES = {
     site: "https://www.culture-circle.com/",
     logo: ["https://www.culture-circle.com/assets/favicon/apple-touch-icon.png"],
   },
-  "Earth Crust": { site: null },
+  "Earth Crust": {
+    site: "https://letstryfoods.com/",
+    logo: ["https://letstryfoods.com/logo.webp"],
+    note: "Let's Try Foods official logo (manufactured by Earth Crust Pvt. Ltd.)",
+  },
   "Ernst & Young": { site: "https://www.ey.com/" },
   Fujitec: { site: "https://www.fujitecindia.com/" },
   Genpact: {
@@ -167,8 +181,15 @@ export const SOURCES = {
     logo: ["https://upload.wikimedia.org/wikipedia/commons/f/fa/GoDaddy_logo.svg"],
     note: "godaddy.com blocks automated requests; official wordmark from Wikimedia Commons",
   },
-  "High-Technext Engineering & Telecom": { site: "https://high-technext.com/" },
-  Hireyy: { site: "https://hireyy.com/", logo: ["https://hireyy.com/wp-content/uploads/2026/07/Desktop-Logo.png"] },
+  "High-Technext Engineering & Telecom": {
+    site: "https://high-technext.com/",
+    logo: ["https://high-technext.com/img/hitech.png"],
+  },
+  Hireyy: {
+    site: "https://hireyy.com/",
+    logo: ["https://hireyy.com/wp-content/uploads/2020/02/Untitled-design-24.png"],
+    note: "official dark-navy wordmark variant from hireyy.com",
+  },
   "i2V Systems": { site: "https://www.i2vsys.com/" },
   "IBM Consulting": {
     site: "https://www.ibm.com/consulting",
@@ -196,10 +217,14 @@ export const SOURCES = {
     ],
   },
   KPMG: { site: "https://kpmg.com/" },
-  "L&T": { site: "https://www.larsentoubro.com/" },
+  "L&T": {
+    site: "https://www.larsentoubro.com/",
+    logo: ["https://upload.wikimedia.org/wikipedia/commons/2/2b/Larsen-%26-Toubro-Logo.svg"],
+    note: "official Larsen & Toubro emblem from Wikimedia Commons",
+  },
   "Lakshmikumaran & Sridharan (LKS)": {
     site: "https://www.lkslaw.com/",
-    logo: ["https://www.lkslaw.com/brand/lks-logo.png", "https://www.lkslaw.com/brand/lks-logo-white.png"],
+    logo: ["https://www.lkslaw.com/brand/lks-logo-blue.png"],
   },
   MapmyIndia: { site: "https://www.mapmyindia.com/" },
   MathCo: { site: "https://mathco.com/", logo: ["https://mathco.com/wp-content/themes/mathco/images/footerLogo.svg"] },
@@ -210,8 +235,9 @@ export const SOURCES = {
     note: "microsoft.com serves a bot challenge; official logo from Wikimedia Commons",
   },
   "MindSeekers Technologies": {
-    site: null,
-    note: "mindseekers.live publishes only a generic black chevron, not the brand mark",
+    site: "https://mindseekers.live/",
+    logo: ["https://mindseekers.live/MindSeekers.png"],
+    note: "official MindSeekers Technologies square mark",
   },
   Nagarro: { site: "https://www.nagarro.com/" },
   NetoAI: { site: "https://netoai.ai/", logo: ["https://netoai.ai/_astro/site/apple-touch-icon.png"] },
@@ -221,10 +247,15 @@ export const SOURCES = {
     note: "nykaa.com blocks automated requests; official wordmark from Wikimedia Commons",
   },
   OSTTRA: {
-    site: null,
-    note: "osttra.com only offers the bare arc symbol; no version carrying the name",
+    site: "https://osttra.com/",
+    logo: ["https://osttra.com/wp-content/themes/eprefix-bootstrap/favicon.svg"],
+    note: "official OSTTRA gradient arc mark",
   },
-  "PB Partners": { site: "https://www.pbpartners.com/", logo: ["https://www.pbpartners.com/v2/_next/static/media/logo.2191a37c.svg"] },
+  "PB Partners": {
+    site: "https://www.pbpartners.com/",
+    logo: ["https://www.pbpartners.com/v2/_next/static/media/logo.2191a37c.svg"],
+    note: "pbpartners.com returns HTTP 403 to automated requests",
+  },
   "Physics Wallah": {
     site: "https://www.pw.live/",
     logo: ["https://static.pw.live/5eb393ee95fab7468a79d189/GLOBAL_CMS/f10eb934-422b-448f-aa2c-157078acb032.webp"],
@@ -239,13 +270,13 @@ export const SOURCES = {
   "RELX Group": { site: "https://www.relx.com/" },
   "RSM USI": {
     site: "https://rsmus.com/",
-    logo: [
-      "https://www.rsmus.com/media_1ee988cb573e7f06c2b445a3b442ffae8383ad653.svg?width=750&format=svg&optimize=medium",
-    ],
+    logo: ["https://upload.wikimedia.org/wikipedia/commons/6/69/RSMStandardLogoRGB.png"],
+    note: "official RSM mark from Wikimedia Commons",
   },
   "RT Camp Solutions": {
-    site: null,
-    note: "rtcamp.com header exposes client logos before its own mark; needs a hand-pinned asset URL",
+    site: "https://rtcamp.com/",
+    logo: ["https://rtcamp.com/wp-content/uploads/sites/2/2024/09/cropped-rtCamp-Favicon-1.png"],
+    note: "official rtCamp site icon mark",
   },
   SoftAge: { site: "https://www.softage.net/" },
   TCS: {

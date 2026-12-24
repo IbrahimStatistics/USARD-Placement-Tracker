@@ -177,7 +177,7 @@ export function renderCompanies(root) {
 
     const dlg = openDialog({
       title: displayName,
-      titleLeadHtml: companyLogoHtml(displayName, logoManifest, 40),
+      titleLeadHtml: companyLogoHtml(displayName, logoManifest, 44),
       subHeaderEl: subHeader,
       contentEl: body,
       triggerEl,
@@ -218,7 +218,7 @@ export function renderCompanies(root) {
   function officialTileHtml(entry) {
     const label = entry.students === 1 ? "student" : "students";
     return `<article class="company-tile company-tile--official" role="button" tabindex="0" aria-haspopup="dialog" data-official-company="${escapeHtml(entry.company)}">
-        <div class="company-tile-head"><h2 class="company-tile-title" title="${escapeHtml(entry.company)}"><span class="company-tile-title-text">${escapeHtml(entry.company)}</span></h2>${companyLogoHtml(entry.company, logoManifest)}</div>
+        <div class="company-tile-head"><h2 class="company-tile-title" title="${escapeHtml(entry.company)}"><span class="company-tile-title-text">${escapeHtml(entry.company)}</span></h2>${companyLogoHtml(entry.company, logoManifest, 36)}</div>
         <div class="company-tile-counts">
           <div class="company-tile-offers"><span class="company-tile-num num">${entry.students}</span><span class="muted" style="font-size:var(--text-sm)">${label}</span></div>
           <div class="text-2 num" style="font-size:var(--text-sm)">${escapeHtml(entry.package)}</div>
@@ -287,7 +287,7 @@ export function renderCompanies(root) {
       const stuLabel = c.students_count === 1 ? "student" : "students";
       const ratio = Math.max(0.04, c.offers_count / maxOffers).toFixed(3);
       return `<article class="company-tile" role="button" tabindex="0" aria-haspopup="dialog" data-select-company="${escapeHtml(c.company)}">
-        <div class="company-tile-head"><h2 class="company-tile-title" title="${escapeHtml(c.company)}"><span class="company-tile-title-text">${escapeHtml(c.company)}</span></h2>${companyLogoHtml(c.company, logoManifest)}</div>
+        <div class="company-tile-head"><h2 class="company-tile-title" title="${escapeHtml(c.company)}"><span class="company-tile-title-text">${escapeHtml(c.company)}</span></h2>${companyLogoHtml(c.company, logoManifest, 36)}</div>
         <div class="company-tile-counts">
           <div class="company-tile-offers"><span class="company-tile-num num">${c.offers_count}</span><span class="muted" style="font-size:var(--text-sm)">offers</span></div>
           <div class="text-2 num" style="font-size:var(--text-sm)">${c.students_count} ${stuLabel}</div>

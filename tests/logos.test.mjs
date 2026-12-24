@@ -25,4 +25,13 @@ test("companyLogoHtml uses manifest image or initials fallback with no remote UR
   assert.doesNotMatch(missing, /<img/);
   assert.match(missing, /company-logo-initials/);
   assert.match(missing, />UC</);
+
+  const tile = companyLogoHtml("L&T", { "L&T": "l-and-t.webp" }, 36);
+  assert.match(tile, /company-logo-plate--tile/);
+  assert.match(tile, /width="36" height="36"/);
+
+  const dialog = companyLogoHtml("Unknown Corp", {}, 44);
+  assert.match(dialog, /company-logo-plate--lg/);
+  assert.match(dialog, /company-logo-initials/);
+  assert.doesNotMatch(dialog, /font-size:15px/);
 });
