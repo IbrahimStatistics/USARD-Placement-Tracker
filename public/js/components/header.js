@@ -21,7 +21,7 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
   const initialState = readState(window.location.search);
   const linksHtml = NAV_ITEMS.map((item) => {
     const current = item.name === activeRoute ? ` aria-current="page"` : "";
-    return `<a class="nav-link" data-nav-path="${item.path}" href="${escapeHtml(hrefWith(item.path, initialState))}"${current}>${item.label}</a>`;
+    return `<a class="nav-link" data-nav-name="${item.name}" data-nav-path="${item.path}" href="${escapeHtml(hrefWith(item.path, initialState))}"${current}>${item.label}</a>`;
   }).join("");
 
   const theme = getTheme();
@@ -29,7 +29,7 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand" data-nav-path="/" href="${escapeHtml(hrefWith("/", initialState))}">USARD Placement Tracker</a>
-        <nav class="header-nav" aria-label="Primary">${linksHtml}</nav>
+        <nav class="header-nav" aria-label="Primary"><span class="nav-indicator" aria-hidden="true"></span>${linksHtml}</nav>
         <div class="header-controls">
           <button type="button" class="btn btn-icon" data-action="theme" aria-label="Switch to ${theme === "dark" ? "light" : "dark"} theme" title="Toggle theme">${themeIconMarkup(theme)}</button>
           <button type="button" class="btn btn-icon" data-action="print" aria-label="Print this page" title="Print">${PRINT_ICON}</button>
@@ -41,6 +41,24 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
 
   const themeBtn = slot.querySelector('[data-action="theme"]');
   const printBtn = slot.querySelector('[data-action="print"]');
+  const nav = slot.querySelector(".header-nav");
+  const ind = slot.querySelector(".nav-indicator");
+
+  function moveIndicator() {
+    const cur = nav?.querySelector('[aria-current="page"]');
+    if (!cur || !ind) { if (ind) ind.style.opacity = "0"; return; }
+    ind.style.opacity = "1";
+    ind.style.width = `${cur.offsetWidth}px`;
+    ind.style.transform = `translate3d(${cur.offsetLeft}px, ${cur.offsetTop}px, 0)`;
+  }
+
+  function setActive(name) {
+    for (const a of slot.querySelectorAll("[data-nav-name]")) {
+      if (a.getAttribute("data-nav-name") === name) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+    requestAnimationFrame(moveIndicator);
+  }
 
   function syncThemeButton() {
     const t = getTheme();
@@ -55,16 +73,19 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
     }
   }
 
-  themeBtn.addEventListener("click", () => {
-    onToggleTheme();
-    syncThemeButton();
-  });
+  themeBtn.addEventListener("click", () => { onToggleTheme(); syncThemeButton(); });
   printBtn.addEventListener("click", () => onPrint());
   document.addEventListener("themechange", syncThemeButton);
   document.addEventListener("filterschange", syncNavLinks);
+  window.addEventListener("resize", moveIndicator);
+  requestAnimationFrame(moveIndicator);
 
-  return () => {
-    document.removeEventListener("themechange", syncThemeButton);
-    document.removeEventListener("filterschange", syncNavLinks);
+  return {
+    setActive,
+    destroy() {
+      document.removeEventListener("themechange", syncThemeButton);
+      document.removeEventListener("filterschange", syncNavLinks);
+      window.removeEventListener("resize", moveIndicator);
+    },
   };
 }

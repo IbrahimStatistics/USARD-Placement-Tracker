@@ -38,6 +38,19 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
   backdrop.style.zIndex = String(60 + dialogStack.length * 2);
   document.body.appendChild(backdrop);
   if (!prefersReducedMotion()) {
+    const src = triggerEl?.getBoundingClientRect?.();
+    if (src && src.width > 0) {
+      const dst = surface.getBoundingClientRect();
+      const dx = (src.left + src.width / 2) - (dst.left + dst.width / 2);
+      const dy = (src.top + src.height / 2) - (dst.top + dst.height / 2);
+      const sx = Math.max(0.25, Math.min(1, src.width / Math.max(1, dst.width)));
+      const sy = Math.max(0.15, Math.min(1, src.height / Math.max(1, dst.height)));
+      surface.style.transition = "none";
+      surface.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+      void surface.offsetWidth;
+      surface.style.transition = "";
+      surface.style.transform = "";
+    }
     requestAnimationFrame(() => backdrop.classList.add("is-open"));
   } else {
     backdrop.classList.add("is-open");

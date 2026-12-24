@@ -7,7 +7,7 @@ import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
 import { patchKeyedList, skeletonRowsHtml, sortableHeaderHtml, studentPlainRowHtml, studentTrHtml, wireSortButtons } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
-import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, resetProgress, staggerList } from "../components/motion.js";
+import { beginProgress, captureRects, createCountAnimator, fadeIn, finishProgress, playFlip, prefersReducedMotion, resetProgress, staggerList } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
 
 const PHONE_SORT_ITEMS = [
@@ -26,6 +26,7 @@ export function renderStudents(root) {
   let activeCtrl = null;
   let hasLoadedOnce = false;
   let lastSortKey = "";
+  let prevKeySig = "";
   const trSigMap = new Map();
   const listSigMap = new Map();
   const counts = createCountAnimator();
@@ -107,13 +108,14 @@ export function renderStudents(root) {
   function renderLoading() {
     const resEl = root.querySelector("#st-results");
     if (hasLoadedOnce) {
+      resEl.classList.add("is-busy");
       resEl.setAttribute("aria-busy", "true");
       return;
     }
     resEl.setAttribute("aria-busy", "true");
     const skRows = Array.from({ length: 8 }, () => `<div class="students-skeleton-row" aria-hidden="true"><span class="skeleton-line" style="width:65%"></span><span class="skeleton-line" style="width:85%"></span></div>`).join("");
     resEl.innerHTML = `
-      <div class="students-table-only table-wrap"><table class="data-table"><tbody>${skeletonRowsHtml(10, 8)}</tbody></table></div>
+      <div class="students-table-only table-wrap"><table class="data-table"><thead><tr><th>Enrollment No</th><th>Name</th><th>Branch</th><th>Batch</th><th>Company</th><th>Role</th><th class="col-num">Comp. (est.)</th><th>Confidence</th><th>Post Date</th><th class="col-num">Offers</th></tr></thead><tbody>${skeletonRowsHtml(10, 8)}</tbody></table></div>
       <div class="students-list-only"><div class="students-plain-list">${skRows}</div></div>`;
   }
 
@@ -201,15 +203,19 @@ export function renderStudents(root) {
       });
     }
 
-    patchKeyedList(resEl.querySelector("#st-tbody"), items, (s) => s.student_key, studentTrHtml, trSigMap, "data-student-key", "tbody");
+    const tbody = resEl.querySelector("#st-tbody");
+    const beforeRows = captureRects(tbody, "tr[data-student-key]", "data-student-key");
+    patchKeyedList(tbody, items, (s) => s.student_key, studentTrHtml, trSigMap, "data-student-key", "tbody");
+    playFlip(tbody, "tr[data-student-key]", beforeRows, "data-student-key");
     patchKeyedList(resEl.querySelector("#st-plain-list"), items, (s) => s.student_key, studentPlainRowHtml, listSigMap, "data-student-key", "div");
 
+    const scrollToResults = () => resEl.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
     renderPagination(root.querySelector("#st-pages"), {
       total: data.total,
       page: state.page,
       limit: state.limit,
-      onPage: (page) => { state = patchState(state, { page }, defaults); loadList(); },
-      onLimit: (limit) => { state = patchState(state, { limit, page: 1 }, defaults); loadList(); },
+      onPage: (page) => { state = patchState(state, { page }, defaults); loadList(); scrollToResults(); },
+      onLimit: (limit) => { state = patchState(state, { limit, page: 1 }, defaults); loadList(); scrollToResults(); },
     });
   }
 
@@ -221,26 +227,27 @@ export function renderStudents(root) {
     const resEl = root.querySelector("#st-results");
     const countEl = root.querySelector("#st-count");
     renderLoading();
-    const fadeP = isFilterReload ? Promise.all([fadeOut(resEl, 100), fadeOut(countEl, 100)]) : Promise.resolve();
     if (isFilterReload) beginProgress();
     try {
-      const [data] = await Promise.all([
-        getJson("/api/students", {
-          q: state.q, batch: state.batch, branch: state.branch, company: state.company,
-          offer_type: state.offer_type, multi_only: state.multi_only ? "1" : "",
-          sort: state.sort, dir: state.dir, limit: state.limit, offset: (state.page - 1) * state.limit,
-        }, signal),
-        fadeP,
-      ]);
+      const data = await getJson("/api/students", {
+        q: state.q, batch: state.batch, branch: state.branch, company: state.company,
+        offer_type: state.offer_type, multi_only: state.multi_only ? "1" : "",
+        sort: state.sort, dir: state.dir, limit: state.limit, offset: (state.page - 1) * state.limit,
+      }, signal);
       if (signal.aborted) return;
+      const nextSig = (data.items || []).map((s) => s.student_key).join("|");
+      const unchanged = isFilterReload && nextSig === prevKeySig;
+      prevKeySig = nextSig;
       renderRows(data);
-      fadeIn(resEl);
-      if (!countEl.hidden) fadeIn(countEl);
-      staggerList(resEl, "#st-tbody tr");
-      staggerList(resEl, "#st-plain-list .students-plain-row");
+      if (!unchanged) {
+        fadeIn(resEl);
+        if (!countEl.hidden) fadeIn(countEl);
+        staggerList(resEl, "#st-tbody tr");
+        staggerList(resEl, "#st-plain-list .students-plain-row");
+      }
     } catch (err) {
       if (err?.name === "AbortError") return;
-      resEl.classList.remove("is-fading-out");
+      resEl.classList.remove("is-busy");
       resEl.setAttribute("aria-busy", "false");
       resEl.innerHTML = errorStateHtml({ message: err.detail || "Unable to load students.", retryId: "students" });
       resEl.querySelector("[data-retry]")?.addEventListener("click", () => loadList());

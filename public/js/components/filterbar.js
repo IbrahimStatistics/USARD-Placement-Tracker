@@ -2,6 +2,7 @@ import { countActiveFilters, escapeHtml } from "../format.js";
 import { openDialog } from "./dialog.js";
 import { pillGroupHtml, wirePillGroups } from "./pills.js";
 import { mountCompanyCombobox } from "./combobox.js";
+import { captureRects, playFlip } from "./motion.js";
 
 let pendingFocusSelector = null;
 let searchDebounceTimer = null;
@@ -59,6 +60,7 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
     : "";
 
   const prevActive = document.activeElement;
+  const prevChips = captureRects(container, ".filter-actions > *", "data-action");
   const restoreSearch = prevActive && prevActive.id === "flt-q" && container.contains(prevActive)
     ? { value: prevActive.value, start: prevActive.selectionStart, end: prevActive.selectionEnd }
     : null;
@@ -126,6 +128,7 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
   }
 
   wireControls(container.querySelector(".filter-bar"), onChange, state, true);
+  playFlip(container, ".filter-actions > *", prevChips, "data-action");
 
   if (restoreSearch) {
     const nextInput = container.querySelector("#flt-q");

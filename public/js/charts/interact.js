@@ -7,7 +7,10 @@ function prepChartDrawIn(svg) {
   if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
     return;
   }
-  for (const b of bars) b.classList.add("chart-bar-draw");
+  bars.forEach((b, i) => {
+    b.classList.add("chart-bar-draw");
+    b.style.transitionDelay = i < 12 ? `${i * 30}ms` : "0ms";
+  });
   for (const line of lines) {
     try {
       const len = line.getTotalLength();
@@ -19,8 +22,10 @@ function prepChartDrawIn(svg) {
   const io = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
-      for (const b of bars) b.classList.add("is-drawn");
-      for (const line of lines) line.style.strokeDashoffset = "0";
+      requestAnimationFrame(() => {
+        for (const b of bars) b.classList.add("is-drawn");
+        for (const line of lines) line.style.strokeDashoffset = "0";
+      });
       io.unobserve(svg);
       io.disconnect();
     }

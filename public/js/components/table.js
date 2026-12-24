@@ -14,10 +14,14 @@ export function skeletonCardsHtml(count = 5) {
   return Array.from({ length: count }, () => `<div class="skeleton-card" aria-hidden="true"></div>`).join("");
 }
 
+export function skeletonTilesHtml(count = 6) {
+  return Array.from({ length: count }, () => `<div class="company-tile skeleton-tile" aria-hidden="true"><span class="skeleton-line" style="width:62%;height:20px"></span><span class="skeleton-line" style="width:36%;height:26px"></span><span class="skeleton-line" style="width:74%"></span><span class="skeleton-line" style="width:45%;margin-top:auto"></span></div>`).join("");
+}
+
 export function sortableHeaderHtml({ key, label, currentSort, currentDir, align = "left" }) {
   const isActive = currentSort === key;
   const ariaSort = isActive ? (currentDir === "asc" ? "ascending" : "descending") : "none";
-  const indicator = isActive ? (currentDir === "asc" ? "▲" : "▼") : "↕";
+  const indicator = isActive ? "▲" : "↕";
   const cls = align === "right" ? ' class="col-num"' : "";
   return `<th scope="col"${cls} aria-sort="${ariaSort}">
     <button type="button" class="sort-btn" data-sort="${escapeHtml(key)}">

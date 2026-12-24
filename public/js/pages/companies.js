@@ -5,9 +5,9 @@ import { renderFilterBar } from "../components/filterbar.js";
 import { openDialog, openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
-import { renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
+import { renderMatrixTable, skeletonCardsHtml, skeletonTilesHtml } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
-import { beginProgress, fadeIn, fadeOut, finishProgress, resetProgress } from "../components/motion.js";
+import { beginProgress, fadeIn, finishProgress, observeReveal, prefersReducedMotion, resetProgress, staggerList } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
 import { OFFICIAL_2025_26 } from "../official-report.js";
 
@@ -31,6 +31,8 @@ export function renderCompanies(root) {
   let activeDialog = null;
   let deepLinkHandled = false;
   let hasLoadedOnce = false;
+  let prevCoSig = "";
+  let barRevealCleanup = null;
   const official = OFFICIAL_2025_26;
   let lastData = null;
 
@@ -275,10 +277,12 @@ export function renderCompanies(root) {
       return;
     }
 
+    const maxOffers = Math.max(...lastItems.map((c) => c.offers_count), 1);
     const tiles = lastItems.map((c) => {
       const batchChips = (c.batches || []).map((b) => `<a class="badge" href="${escapeHtml(hrefWith("/students", state, {}, { batch: b }))}">${escapeHtml(b)}</a>`).join("");
       const latest = formatDate(c.latest_post_date);
       const stuLabel = c.students_count === 1 ? "student" : "students";
+      const ratio = Math.max(0.04, c.offers_count / maxOffers).toFixed(3);
       return `<article class="company-tile" role="button" tabindex="0" aria-haspopup="dialog" data-select-company="${escapeHtml(c.company)}">
         <h2 class="company-tile-title" title="${escapeHtml(c.company)}">${escapeHtml(c.company)}</h2>
         <div class="company-tile-counts">
@@ -287,12 +291,15 @@ export function renderCompanies(root) {
         </div>
         <div class="chip-list">${roleChipsHtml(c.roles)}</div>
         <div class="chip-list">${batchChips || '<span class="muted">—</span>'}</div>
+        <div class="company-tile-bar" aria-hidden="true"><span class="company-tile-bar-fill" style="--tile-ratio:${ratio}"></span></div>
         <div class="company-tile-foot num">${latest ? escapeHtml(latest) : "—"}</div>
       </article>`;
     }).join("");
 
     resEl.innerHTML = `<div class="company-tiles-grid">${tiles}</div>${officialBlockHtml()}`;
     wireOfficialTiles(resEl);
+    if (barRevealCleanup) barRevealCleanup();
+    barRevealCleanup = observeReveal(resEl, ".company-tile-bar-fill", { max: 60, stepMs: 0 });
 
     for (const tile of resEl.querySelectorAll("[data-select-company]")) {
       const open = () => openCompanyDialog(tile.getAttribute("data-select-company"), tile);
@@ -308,10 +315,11 @@ export function renderCompanies(root) {
       });
     }
 
+    const scrollToResults = () => resEl.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
     renderPagination(root.querySelector("#co-pages"), {
       total: data.total, page: state.page, limit: state.limit,
-      onPage: (page) => { state = patchState(state, { page, company: "" }, defaults); loadList(); },
-      onLimit: (limit) => { state = patchState(state, { limit, page: 1, company: "" }, defaults); loadList(); },
+      onPage: (page) => { state = patchState(state, { page, company: "" }, defaults); loadList(); scrollToResults(); },
+      onLimit: (limit) => { state = patchState(state, { limit, page: 1, company: "" }, defaults); loadList(); scrollToResults(); },
     });
   }
 
@@ -321,21 +329,21 @@ export function renderCompanies(root) {
     const { signal } = activeCtrl;
     const isFilterReload = hasLoadedOnce;
     const resEl = root.querySelector("#co-results");
-    if (!isFilterReload) resEl.innerHTML = `<div class="company-tiles-grid">${skeletonCardsHtml(6)}</div>`;
-    const fadeP = isFilterReload ? fadeOut(resEl, 100) : Promise.resolve();
+    if (!isFilterReload) resEl.innerHTML = `<div class="company-tiles-grid">${skeletonTilesHtml(6)}</div>`;
+    else resEl.classList.add("is-busy");
     if (isFilterReload) beginProgress();
     try {
-      const [data] = await Promise.all([
-        getJson("/api/companies", {
-          q: state.q, batch: state.batch, sort: state.sort, dir: state.dir,
-          limit: state.limit, offset: (state.page - 1) * state.limit,
-        }, signal),
-        fadeP,
-      ]);
+      const data = await getJson("/api/companies", {
+        q: state.q, batch: state.batch, sort: state.sort, dir: state.dir,
+        limit: state.limit, offset: (state.page - 1) * state.limit,
+      }, signal);
       if (signal.aborted) return;
+      const nextSig = (data.items || []).map((c) => c.company).join("|");
+      const unchanged = isFilterReload && nextSig === prevCoSig;
+      prevCoSig = nextSig;
       hasLoadedOnce = true;
-      renderTiles(data);
-      fadeIn(resEl);
+      resEl.classList.remove("is-busy");
+      if (!unchanged) { renderTiles(data); fadeIn(resEl); staggerList(resEl, ".company-tile", { max: 12, stepMs: 20 }); }
       if (!deepLinkHandled && initialDeepLinkCompany) {
         deepLinkHandled = true;
         const matchedTile = [...root.querySelectorAll("[data-select-company]")].find(
@@ -345,7 +353,7 @@ export function renderCompanies(root) {
       }
     } catch (err) {
       if (err?.name === "AbortError") return;
-      resEl.classList.remove("is-fading-out");
+      resEl.classList.remove("is-busy");
       resEl.innerHTML = errorStateHtml({ message: err.detail || "Failed to load companies." });
       resEl.querySelector("[data-retry]")?.addEventListener("click", () => loadList());
     } finally {
@@ -373,6 +381,7 @@ export function renderCompanies(root) {
 
   return () => {
     resetProgress();
+    if (barRevealCleanup) barRevealCleanup();
     if (activeCtrl) activeCtrl.abort();
     if (matrixCtrl) matrixCtrl.abort();
     if (activeDialog) activeDialog.close();

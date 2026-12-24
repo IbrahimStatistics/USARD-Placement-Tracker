@@ -199,3 +199,35 @@ export function observeReveal(container, selector, { max = 12, stepMs = 18 } = {
   });
   return () => io.disconnect();
 }
+
+export function captureRects(root, sel, keyAttr) {
+  const m = new Map();
+  if (!root || prefersReducedMotion()) return m;
+  const els = root.querySelectorAll(sel);
+  if (els.length > 100) return m;
+  for (const el of els) m.set(keyAttr ? el.getAttribute(keyAttr) : el.dataset.flipKey || el.textContent, el.getBoundingClientRect());
+  return m;
+}
+
+export function playFlip(root, sel, prev, keyAttr) {
+  if (!root || !prev.size || prefersReducedMotion()) return;
+  const moved = [];
+  for (const el of root.querySelectorAll(sel)) {
+    const k = keyAttr ? el.getAttribute(keyAttr) : el.dataset.flipKey || el.textContent;
+    const old = prev.get(k);
+    if (!old) continue;
+    const cur = el.getBoundingClientRect();
+    const dx = old.left - cur.left;
+    const dy = old.top - cur.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    el.style.transition = "none";
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    moved.push(el);
+  }
+  if (!moved.length) return;
+  void root.offsetWidth;
+  for (const el of moved) {
+    el.style.transition = "transform var(--dur-2) var(--ease-out)";
+    el.style.transform = "";
+  }
+}

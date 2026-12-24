@@ -567,6 +567,37 @@
   color: var(--text-3);
 }
 
+.skeleton-tile {
+  min-height: 196px;
+  pointer-events: none;
+}
+
+.company-tile-bar {
+  height: 3px;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.company-tile-bar-fill,
+.company-tile-bar-fill.reveal-item {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  opacity: 1;
+  transform: scaleX(0);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.company-tile-bar-fill.is-revealed,
+.company-tile-bar-fill.reveal-item.is-revealed {
+  opacity: 1;
+  transform: scaleX(var(--tile-ratio, 1));
+}
+
 .company-student-list {
   display: flex;
   flex-direction: column;
@@ -654,6 +685,7 @@
     position: sticky;
     top: 62px;
     z-index: 30;
+    view-transition-name: sticky-filter;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;

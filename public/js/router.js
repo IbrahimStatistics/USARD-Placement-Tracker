@@ -32,55 +32,69 @@ export function matchRoute(pathname) {
   return { name: "notfound", params: {}, render: renderNotFound, isAdmin: false };
 }
 
+const TAB_ORDER = ["overview", "students", "companies", "timeline", "about"];
+
 export function createRouter({ onRoute }) {
   let cleanup = null;
   let navSeq = 0;
   let hasPainted = false;
   let enterTimer = 0;
   let activePath = window.location.pathname;
+  let activeName = "";
   const scrollPositions = new Map();
 
-  async function renderCurrent({ restoreScroll = false } = {}) {
+  async function renderCurrent({ restoreScroll = false, toTop = false } = {}) {
     const seq = ++navSeq;
-    const animateEnter = hasPainted && !prefersReducedMotion();
+    const route = matchRoute(window.location.pathname);
+    const pi = TAB_ORDER.indexOf(activeName);
+    const ni = TAB_ORDER.indexOf(route.name);
+    const dir = !hasPainted || route.name === activeName ? "" : (pi >= 0 && ni >= 0 ? (ni > pi ? "right" : "left") : "fade");
+    const useMotion = Boolean(dir) && !prefersReducedMotion();
+
     if (typeof cleanup === "function") {
       try { cleanup(); } catch { /* ignore */ }
       cleanup = null;
     }
-    const route = matchRoute(window.location.pathname);
     activePath = window.location.pathname;
+    activeName = route.name;
     let renderFn = route.render;
     if (route.isAdmin) {
       const mod = await import("./admin/admin.js");
       renderFn = mod.render;
     }
     if (seq !== navSeq) return;
-    const maybeCleanup = await onRoute(route, renderFn);
-    if (seq === navSeq && typeof maybeCleanup === "function") {
-      cleanup = maybeCleanup;
-    } else if (typeof maybeCleanup === "function") {
-      maybeCleanup();
-    }
-    hasPainted = true;
-    if (animateEnter && seq === navSeq) {
-      const mainEl = document.getElementById("main-content");
-      if (mainEl) {
-        clearTimeout(enterTimer);
-        mainEl.classList.remove("is-entering");
-        void mainEl.offsetWidth;
-        mainEl.classList.add("is-entering");
-        const done = () => {
+
+    let maybeCleanup;
+    const mount = async () => { maybeCleanup = await onRoute(route, renderFn); };
+    if (useMotion && typeof document.startViewTransition === "function" && dir !== "fade") {
+      document.documentElement.dataset.navDir = dir;
+      const vt = document.startViewTransition(mount);
+      await vt.updateCallbackDone;
+      vt.finished.finally(() => { delete document.documentElement.dataset.navDir; });
+    } else {
+      await mount();
+      if (useMotion) {
+        const mainEl = document.getElementById("main-content");
+        if (mainEl) {
+          const cls = dir === "right" ? "is-enter-r" : dir === "left" ? "is-enter-l" : "is-entering";
           clearTimeout(enterTimer);
-          mainEl.classList.remove("is-entering");
-        };
-        mainEl.addEventListener("transitionend", done, { once: true });
-        mainEl.addEventListener("animationend", done, { once: true });
-        enterTimer = window.setTimeout(done, 240);
+          mainEl.classList.remove("is-entering", "is-enter-r", "is-enter-l");
+          void mainEl.offsetWidth;
+          mainEl.classList.add(cls);
+          const done = () => { clearTimeout(enterTimer); mainEl.classList.remove(cls); };
+          mainEl.addEventListener("animationend", done, { once: true });
+          enterTimer = window.setTimeout(done, 240);
+        }
       }
     }
-    if (restoreScroll && seq === navSeq) {
-      const y = scrollPositions.get(activePath) ?? 0;
-      requestAnimationFrame(() => window.scrollTo(0, y));
+    if (seq === navSeq && typeof maybeCleanup === "function") cleanup = maybeCleanup;
+    else if (typeof maybeCleanup === "function") maybeCleanup();
+    hasPainted = true;
+    if (seq === navSeq) {
+      if (restoreScroll) {
+        const y = scrollPositions.get(activePath) ?? 0;
+        requestAnimationFrame(() => window.scrollTo(0, y));
+      } else if (toTop) window.scrollTo(0, 0);
     }
   }
 
@@ -97,7 +111,7 @@ export function createRouter({ onRoute }) {
       if (replace) window.history.replaceState({}, "", target);
       else window.history.pushState({}, "", target);
     }
-    await renderCurrent({ restoreScroll: !url.hash });
+    await renderCurrent({ toTop: !url.hash });
   }
 
   function onClick(event) {

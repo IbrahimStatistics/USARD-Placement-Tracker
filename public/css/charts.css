@@ -104,7 +104,7 @@
 }
 
 .chart-line-draw {
-  transition: stroke-dashoffset var(--dur-3) var(--ease-out);
+  transition: stroke-dashoffset var(--dur-3) var(--ease-out) var(--dur-1);
 }
 
 .chart-grid-line {

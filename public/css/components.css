@@ -129,8 +129,8 @@
 }
 
 .pill-btn:active {
-  transform: scale(0.98);
-  transition-duration: 120ms;
+  transform: scale(0.96);
+  transition-duration: var(--dur-1);
 }
 
 .pill-btn[aria-pressed="true"], .pill-btn.is-active {
@@ -228,8 +228,8 @@
 }
 
 .chip-btn:active {
-  transform: scale(0.98);
-  transition-duration: 120ms;
+  transform: scale(0.96);
+  transition-duration: var(--dur-1);
 }
 
 .chip-btn[aria-pressed="true"] {
@@ -512,8 +512,14 @@
 }
 
 .sort-indicator {
+  display: inline-block;
   font-size: var(--text-xs);
   color: var(--text-3);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+th[aria-sort="descending"] .sort-indicator {
+  transform: rotate(180deg);
 }
 
 th[aria-sort="ascending"] .sort-indicator,
@@ -547,8 +553,8 @@ th[aria-sort="descending"] .sort-indicator {
 }
 
 .is-busy {
-  opacity: 0.65;
-  transition: opacity var(--duration) var(--ease);
+  opacity: 0.6;
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 
 .empty-box, .error-box {
@@ -560,6 +566,7 @@ th[aria-sort="descending"] .sort-indicator {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
+  animation: content-fade-in var(--dur-1) var(--ease-out) both;
 }
 
 .error-box {
@@ -642,7 +649,7 @@ th[aria-sort="descending"] .sort-indicator {
   gap: var(--space-3);
   opacity: 0;
   transform: scale(0.98);
-  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
 
 .dialog-backdrop.is-open .dialog-surface {

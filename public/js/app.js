@@ -73,17 +73,18 @@ footerEl.innerHTML = `<div class="container footer-inner"><span>An unofficial st
 
 appRoot.append(skipLink, headerSlot, mainEl, footerEl);
 
-let headerCleanup = null;
+let headerCtrl = null;
 
 function mountHeader(routeName) {
-  if (headerCleanup) { headerCleanup(); headerCleanup = null; }
   if (routeName === "admin") {
+    if (headerCtrl) { headerCtrl.destroy(); headerCtrl = null; }
     headerSlot.innerHTML = "";
     footerEl.hidden = true;
     return;
   }
   footerEl.hidden = false;
-  headerCleanup = renderHeader(headerSlot, {
+  if (headerCtrl) { headerCtrl.setActive(routeName); return; }
+  headerCtrl = renderHeader(headerSlot, {
     activeRoute: routeName,
     getTheme: getCurrentTheme,
     onToggleTheme: toggleTheme,
