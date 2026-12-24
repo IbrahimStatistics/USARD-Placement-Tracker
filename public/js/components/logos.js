@@ -48,10 +48,10 @@ function initialsSpanHtml(name) {
 }
 
 /**
- * Logos are served from Netlify Blobs by a function at /logos/<file>. A logo that has not
- * been uploaded yet answers 404, so swap that one plate to the company initials instead of
- * leaving a broken image. One capture-phase listener covers every tile, including tiles
- * rendered after this runs.
+ * Logos are served by the api function at /logos/<file>, out of the company_logos table in
+ * Turso. A logo that has not been uploaded yet answers 404, so swap that one plate to the
+ * company initials instead of leaving a broken image. One capture-phase listener covers
+ * every tile, including tiles rendered after this runs.
  */
 export function installLogoFallback() {
   if (fallbackInstalled || typeof document === "undefined" || !document.addEventListener) return;

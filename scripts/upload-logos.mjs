@@ -2,17 +2,17 @@
 /**
  * One-time (and re-runnable) logo upload for the USARD Placement Tracker.
  *
- * Company logos are not kept in git. They live in the Netlify Blobs "logos" store and are
- * served by netlify/functions/logo.mjs at /logos/<file> with a one-year immutable CDN cache.
+ * Company logos are not kept in git. They live in the company_logos table in Turso and are
+ * served by the api function at /logos/<file> with a one-year immutable CDN cache.
  *
  * Usage:
- *   node scripts/upload-logos.mjs                      # asks for the admin password
- *   ADMIN_PASSWORD=... node scripts/upload-logos.mjs    # or pass it in the environment
- *   node scripts/upload-logos.mjs --dir logos-upload    # folder holding the logo files
- *   node scripts/upload-logos.mjs --from-site           # also seed files that exist on the
- *                                                       # live site but not in the folder
- *   node scripts/upload-logos.mjs --verify              # only check what is stored
- *   node scripts/upload-logos.mjs --dry-run             # show the plan, upload nothing
+ *   node scripts/upload-logos.mjs                        # reads public/logos/*.webp
+ *   ADMIN_PASSWORD=... node scripts/upload-logos.mjs      # or pass it in the environment
+ *   node scripts/upload-logos.mjs --dir some-folder       # a different folder of logo files
+ *   node scripts/upload-logos.mjs --from-site             # also seed files that exist on the
+ *                                                         # live site but not in the folder
+ *   node scripts/upload-logos.mjs --verify                # only check what is stored
+ *   node scripts/upload-logos.mjs --dry-run               # show the plan, upload nothing
  *
  * Files are matched by name against public/logos/manifest.json, so anything the manifest
  * points at that is missing both locally and on the site is reported as still missing.
@@ -27,7 +27,7 @@ const LOGO_FILE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\.(?:webp|png|svg|jpg)$/;
 const BATCH = 20;
 
 function parseArgs(argv) {
-  const args = { dir: "logos-upload", base: DEFAULT_BASE, fromSite: false, verify: false, dryRun: false };
+  const args = { dir: "public/logos", base: DEFAULT_BASE, fromSite: false, verify: false, dryRun: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--dir") args.dir = argv[++i];
@@ -128,8 +128,19 @@ async function main() {
   const manifest = readManifest();
   const expected = [...new Set(Object.values(manifest))].filter((f) => LOGO_FILE_PATTERN.test(f)).sort();
   const local = localLogos(args.dir);
+  // logos-upload/ is where fetch-logos.mjs puts freshly fetched files; pick those up too so
+  // a manifest entry that only exists there is not reported missing.
+  let extra = 0;
+  if (args.dir !== "logos-upload") {
+    for (const [name, bytes] of localLogos("logos-upload")) {
+      if (!local.has(name)) {
+        local.set(name, bytes);
+        extra += 1;
+      }
+    }
+  }
   console.log(`manifest: ${Object.keys(manifest).length} companies -> ${expected.length} logo files`);
-  console.log(`local folder ${args.dir}: ${local.size} logo files`);
+  console.log(`local files: ${local.size} (${args.dir}${extra ? ` + logos-upload (${extra})` : ""})`);
 
   if (args.verify) {
     const password = process.env.ADMIN_PASSWORD || (await askHidden("Admin password: "));
@@ -203,14 +214,29 @@ async function main() {
     console.log("every logo in the manifest is stored. Tiles will show them after their first request.");
   }
 
-  // Verify the public route actually serves one file.
+  // Verify the public route actually serves one file, and say who answered: a copy left in
+  // public/logos wins over the redirect, so a static answer proves nothing about the table.
   const sample = expected.find((f) => have.has(f));
   if (sample) {
     const res = await fetch(`${args.base}/logos/${encodeURIComponent(sample)}`);
     const type = res.headers.get("content-type");
     const cache = res.headers.get("netlify-cdn-cache-control") || res.headers.get("cache-control");
-    console.log(`GET /logos/${sample} -> ${res.status} ${type} (cache: ${cache})`);
+    const servedBy = res.headers.get("x-content-type-options") === "nosniff" ? "api function" : "static file";
+    console.log(`GET /logos/${sample} -> ${res.status} ${type} (cache: ${cache}; served by: ${servedBy})`);
     if (!res.ok) process.exitCode = 1;
+    if (servedBy !== "api function") {
+      console.log("note: public/logos still holds that file, so the static copy answered. Remove the binaries with `git rm public/logos/*.webp` and redeploy to serve logos from Turso.");
+    }
+  }
+
+  // A name that is in neither the manifest nor public/logos must answer 404 "Logo not found".
+  // That is the one check that proves /logos/* is wired to the api function at all.
+  const probe = await fetch(`${args.base}/logos/zz-route-probe.webp`);
+  const probeBody = (await probe.text()).trim().slice(0, 40);
+  console.log(`GET /logos/zz-route-probe.webp -> ${probe.status} ${probeBody}`);
+  if (probe.status !== 404) {
+    console.log("warning: /logos/* did not answer 404 from the api function; check the netlify.toml redirect.");
+    process.exitCode = 1;
   }
 }
 

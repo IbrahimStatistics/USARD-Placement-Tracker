@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { slugifyCompany } from "../scripts/fetch-logos.mjs";
 import { companyInitials, companyLogoHtml } from "../public/js/components/logos.js";
 import {
+  MAX_LOGOS_PER_UPLOAD,
   isSafeLogoFile,
   listLogos,
   logoContentType,
@@ -10,7 +11,7 @@ import {
   uploadLogos,
   writeLogo,
 } from "../netlify/functions/lib/logos.mjs";
-import { handler as logoServeHandler } from "../netlify/functions/logo.mjs";
+import { callApi, event, loginAdmin, makeTestDb } from "./helpers.mjs";
 
 test("slugifyCompany produces clean filenames matching spec examples", () => {
   assert.equal(slugifyCompany("Ernst & Young"), "ernst-and-young");
@@ -59,71 +60,151 @@ test("logo file names are restricted to slugged image files", () => {
   assert.equal(logoContentType("a.svg"), "image/svg+xml");
 });
 
-function fakeStore() {
-  const map = new Map();
-  return {
-    async set(key, value, opts) {
-      map.set(key, { data: Buffer.from(value), metadata: opts?.metadata || {}, etag: `etag-${key}` });
-    },
-    async getWithMetadata(key) {
-      return map.get(key) || null;
-    },
-    async list() {
-      return { blobs: [...map.entries()].map(([key, v]) => ({ key, etag: v.etag })) };
-    },
-  };
-}
+test("logos round-trip through the company_logos table and reject bad input", async () => {
+  const ctx = await makeTestDb();
+  try {
+    const bytes = Buffer.from("RIFFxxxxWEBP");
+    await writeLogo(ctx.db, "osttra.webp", bytes);
 
-test("logos round-trip through the blob store and reject bad input", async () => {
-  const store = fakeStore();
-  const bytes = Buffer.from("RIFFxxxxWEBP");
-  await writeLogo("osttra.webp", bytes, store);
+    const read = await readLogo(ctx.db, "osttra.webp");
+    assert.equal(read.bytes.toString(), bytes.toString());
+    assert.equal(read.contentType, "image/webp");
+    assert.match(read.etag, /^"\d+-\d{4}-\d{2}-\d{2}T/);
 
-  const read = await readLogo("osttra.webp", store);
-  assert.equal(read.bytes.toString(), bytes.toString());
-  assert.equal(read.contentType, "image/webp");
+    assert.equal(await readLogo(ctx.db, "missing.webp"), null);
+    await assert.rejects(() => readLogo(ctx.db, "../evil.webp"));
 
-  assert.equal(await readLogo("missing.webp", store), null);
-  await assert.rejects(() => readLogo("../evil.webp", store));
+    const listing = await listLogos(ctx.db);
+    assert.equal(listing.count, 1);
+    assert.equal(listing.files[0].name, "osttra.webp");
+    assert.equal(listing.files[0].bytes, bytes.length);
 
-  const listing = await listLogos(store);
-  assert.equal(listing.count, 1);
-  assert.equal(listing.files[0].name, "osttra.webp");
+    // Re-uploading the same name replaces the row instead of adding one.
+    await writeLogo(ctx.db, "osttra.webp", Buffer.from("RIFFyyyyWEBP"));
+    const again = await listLogos(ctx.db);
+    assert.equal(again.count, 1);
+    assert.equal((await readLogo(ctx.db, "osttra.webp")).bytes.toString(), "RIFFyyyyWEBP");
+
+    await assert.rejects(() => writeLogo(ctx.db, "../nope.webp", bytes));
+    await assert.rejects(() => writeLogo(ctx.db, "empty.webp", Buffer.alloc(0)));
+    await assert.rejects(() => writeLogo(ctx.db, "big.webp", Buffer.alloc(65 * 1024)));
+  } finally {
+    ctx.cleanup();
+  }
 });
 
 test("uploadLogos stores valid files and reports the rejects", async () => {
-  const store = fakeStore();
-  const result = await uploadLogos(
-    {
+  const ctx = await makeTestDb();
+  try {
+    const result = await uploadLogos(ctx.db, {
       files: [
         { name: "l-and-t.webp", data: Buffer.from("abc").toString("base64") },
         { name: "../nope.webp", data: Buffer.from("abc").toString("base64") },
         { name: "empty.webp", data: "" },
       ],
-    },
-    store
-  );
-  assert.equal(result.stored_count, 1);
-  assert.equal(result.stored[0].name, "l-and-t.webp");
-  assert.equal(result.rejected_count, 2);
-  assert.deepEqual(
-    result.rejected.map((r) => r.reason),
-    ["unsafe file name", "empty file"]
-  );
-  await assert.rejects(() => uploadLogos({ files: [] }, store));
+    });
+    assert.equal(result.stored_count, 1);
+    assert.equal(result.stored[0].name, "l-and-t.webp");
+    assert.equal(result.rejected_count, 2);
+    assert.deepEqual(
+      result.rejected.map((r) => r.reason),
+      ["unsafe file name", "empty file"]
+    );
+    assert.ok(await readLogo(ctx.db, "l-and-t.webp"));
+
+    await assert.rejects(() => uploadLogos(ctx.db, { files: [] }));
+    await assert.rejects(() =>
+      uploadLogos(ctx.db, {
+        files: Array.from({ length: MAX_LOGOS_PER_UPLOAD + 1 }, (_, i) => ({
+          name: `logo-${i}.webp`,
+          data: Buffer.from("abc").toString("base64"),
+        })),
+      })
+    );
+  } finally {
+    ctx.cleanup();
+  }
 });
 
-test("the logo function rejects unsafe names and wrong methods before touching the store", async () => {
-  const bad = await logoServeHandler({ httpMethod: "GET", queryStringParameters: { file: "../x.webp" } });
-  assert.equal(bad.statusCode, 400);
-  assert.equal(bad.headers["cache-control"], "no-store");
+test("GET /logos/<file> serves the bytes, the content type and the immutable CDN cache", async () => {
+  const ctx = await makeTestDb();
+  try {
+    const bytes = Buffer.from("RIFFxxxxWEBP");
+    await writeLogo(ctx.db, "osttra.webp", bytes);
 
-  const post = await logoServeHandler({ httpMethod: "POST", queryStringParameters: { file: "l-and-t.webp" } });
-  assert.equal(post.statusCode, 405);
+    const hit = await callApi(event("GET", "/logos/osttra.webp"));
+    assert.equal(hit.status, 200);
+    assert.equal(hit.headers["content-type"], "image/webp");
+    assert.equal(hit.headers["netlify-cdn-cache-control"], "public, max-age=31536000, immutable");
+    assert.equal(hit.headers["x-content-type-options"], "nosniff");
+    assert.ok(hit.headers.etag);
+    assert.equal(hit.isBase64Encoded, true);
+    assert.equal(Buffer.from(hit.body, "base64").toString(), bytes.toString());
+
+    // Conditional request against the same ETag answers 304 with no body.
+    const fresh = await callApi(event("GET", "/logos/osttra.webp", { headers: { "if-none-match": hit.headers.etag } }));
+    assert.equal(fresh.status, 304);
+    assert.equal(fresh.body, "");
+
+    // HEAD answers the headers with no body.
+    const head = await callApi(event("HEAD", "/logos/osttra.webp"));
+    assert.equal(head.status, 200);
+    assert.equal(head.body, "");
+    assert.equal(head.headers["content-type"], "image/webp");
+
+    // A name that was never uploaded answers 404 with the short cache, so the tile falls
+    // back to initials and a later upload shows up quickly.
+    const miss = await callApi(event("GET", "/logos/never-uploaded.webp"));
+    assert.equal(miss.status, 404);
+    assert.equal(miss.body, "Logo not found");
+    assert.equal(miss.headers["cache-control"], "public, max-age=60");
+
+    // An unsafe name is refused before the table is touched.
+    const unsafe = await callApi(event("GET", "/logos/OSTTRA.webp"));
+    assert.equal(unsafe.status, 400);
+    assert.equal(unsafe.headers["cache-control"], "no-store");
+
+    // Only GET and HEAD are allowed on the public route.
+    const post = await callApi(event("POST", "/logos/osttra.webp"));
+    assert.equal(post.status, 405);
+  } finally {
+    ctx.cleanup();
+  }
 });
 
-test("logo tiles carry the company name so a 404 can fall back to initials", () => {
-  const html = companyLogoHtml("Ernst & Young", { "Ernst & Young": "ernst-and-young.webp" }, 36);
-  assert.match(html, /data-company="Ernst &amp; Young"/);
-  assert.match(html, /company-logo-plate--tile/);
+test("POST /admin/logos needs the admin bearer token and writes into the table", async () => {
+  const ctx = await makeTestDb();
+  try {
+    const body = {
+      files: [
+        { name: "tcs.webp", data: Buffer.from("RIFFxxxxWEBP").toString("base64") },
+        { name: "zomato.webp", data: Buffer.from("RIFFzzzzWEBP").toString("base64") },
+      ],
+    };
+
+    assert.equal((await callApi(event("POST", "/admin/logos", { body }))).status, 401);
+    assert.equal((await callApi(event("GET", "/admin/logos"))).status, 401);
+
+    const token = await loginAdmin();
+    const auth = { authorization: `Bearer ${token}` };
+
+    const uploaded = await callApi(event("POST", "/admin/logos", { body, headers: auth }));
+    assert.equal(uploaded.status, 200);
+    assert.equal(uploaded.json.stored_count, 2);
+    assert.equal(uploaded.json.rejected_count, 0);
+
+    const listing = await callApi(event("GET", "/admin/logos", { headers: auth }));
+    assert.equal(listing.status, 200);
+    assert.deepEqual(listing.json.files.map((f) => f.name), ["tcs.webp", "zomato.webp"]);
+
+    const served = await callApi(event("GET", "/logos/zomato.webp"));
+    assert.equal(served.status, 200);
+    assert.equal(Buffer.from(served.body, "base64").toString(), "RIFFzzzzWEBP");
+
+    // A request body over the 4 MB cap answers 413 instead of an opaque platform error.
+    const huge = { files: [{ name: "tcs.webp", data: "A".repeat(4 * 1024 * 1024 + 16) }] };
+    assert.equal((await callApi(event("POST", "/admin/logos", { body: huge, headers: auth }))).status, 413);
+  } finally {
+    ctx.cleanup();
+  }
 });

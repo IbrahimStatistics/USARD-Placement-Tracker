@@ -54,7 +54,7 @@ import {
   runWebWorkbookImport,
 } from "./lib/agent.mjs";
 import { exportAdminPlacementsCsv, exportStudentsCsv } from "./lib/exportCsv.mjs";
-import { listLogos, uploadLogos } from "./lib/logos.mjs";
+import { MAX_LOGO_BODY_BYTES, listLogos, logoResponse, uploadLogos } from "./lib/logos.mjs";
 
 export const config = { region: "sin" };
 
@@ -83,6 +83,23 @@ export async function handler(event) {
     }
 
     const db = await ensureDb();
+
+    // Company logos: /logos/<file> is rewritten here by netlify.toml and served straight
+    // from the company_logos table, so the grid never touches Blobs or the filesystem.
+    const logoMatch = route.match(/^\/logos\/([^/]+)$/);
+    if (logoMatch) {
+      methodCheck(method, ["GET", "HEAD"]);
+      let file = logoMatch[1];
+      try {
+        file = decodeURIComponent(file);
+      } catch {
+        throw new HttpError(400, "Invalid logo file name");
+      }
+      return await logoResponse(db, file, {
+        method,
+        ifNoneMatch: getHeader(event, "if-none-match"),
+      });
+    }
 
     if (route === "/meta") {
       methodCheck(method, ["GET"]);
@@ -243,8 +260,11 @@ export async function handler(event) {
 
     if (route === "/admin/logos") {
       methodCheck(method, ["GET", "POST"]);
-      if (method === "GET") return json(200, await listLogos());
-      return json(200, await uploadLogos(parseJsonBody(event)));
+      if (method === "GET") return json(200, await listLogos(db));
+      if (getRawBodyBuffer(event).length > MAX_LOGO_BODY_BYTES) {
+        throw new HttpError(413, `Logo upload exceeds the ${MAX_LOGO_BODY_BYTES / (1024 * 1024)} MB request limit`);
+      }
+      return json(200, await uploadLogos(db, parseJsonBody(event)));
     }
 
     if (route === "/admin/roster") {

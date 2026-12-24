@@ -73,6 +73,15 @@ export const SCHEMA_STATEMENTS = [
     updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (batch, branch)
   )`,
+  `CREATE TABLE IF NOT EXISTS company_logos (
+    file         TEXT PRIMARY KEY,
+    content_type TEXT NOT NULL,
+    bytes        BLOB NOT NULL,
+    byte_size    INTEGER NOT NULL CHECK (byte_size > 0),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK (file GLOB '[a-z0-9]*')
+  )`,
+  `CREATE INDEX IF NOT EXISTS ix_company_logos_updated_at ON company_logos(updated_at)`,
   `CREATE TABLE IF NOT EXISTS agent_tokens (
     id            TEXT PRIMARY KEY,
     label         TEXT NOT NULL,
