@@ -11,6 +11,54 @@ const UA = "USARDPlacementTrackerLogoFetcher/1.0 (https://usard-placement-tracke
 const TIMEOUT_MS = 8000;
 const RATE_MS = 1000;
 
+const SEARCH_ALIASES = {
+  "TCS": "Tata Consultancy Services",
+  "IBM Consulting": "IBM",
+  "Infosys (HackwithInfy)": "Infosys",
+  "Info Edge India Ltd": "Info Edge",
+  "RSM USI": "RSM International",
+  "TVS Motor Company": "TVS Motor Company",
+};
+
+const KNOWN_DOMAINS = {
+  "Accenture": "https://www.accenture.com",
+  "Anzo Controls": "https://anzocontrols.com",
+  "Atlanta Systems": "https://www.atlantasystems.com",
+  "AVL India": "https://www.avl.com",
+  "BitQit": "https://bitqit.com",
+  "Capgemini": "https://www.capgemini.com",
+  "Career Plan B": "https://careerplanb.co",
+  "Codeyoung": "https://www.codeyoung.com",
+  "Coding Ninjas": "https://www.codingninjas.com",
+  "Culture Circle": "https://www.culture-circle.com",
+  "Hireyy": "https://hireyy.com",
+  "i2V Systems": "https://www.i2vsys.com",
+  "IBM Consulting": "https://www.ibm.com",
+  "IndiGo": "https://www.goindigo.in",
+  "Info Edge India Ltd": "https://www.infoedge.in",
+  "Infogain": "https://www.infogain.com",
+  "Infosys (HackwithInfy)": "https://www.infosys.com",
+  "Internzvalley": "https://internzvalley.com",
+  "KPMG": "https://kpmg.com",
+  "Lakshmikumaran & Sridharan (LKS)": "https://www.lakshmisri.com",
+  "MapmyIndia": "https://www.mapmyindia.com",
+  "McKinley & Rice": "https://www.mckinleyrice.com",
+  "Nagarro": "https://www.nagarro.com",
+  "NetoAI": "https://www.netoai.com",
+  "PB Partners": "https://www.pbpartners.com",
+  "Physics Wallah": "https://www.pw.live",
+  "Real Time Data Services": "https://www.myrealdata.com",
+  "RSM USI": "https://rsmus.com",
+  "RT Camp Solutions": "https://rtcamp.com",
+  "TCS": "https://www.tcs.com",
+  "TensorGo": "https://www.tensorgo.com",
+  "Terafac": "https://www.terafac.com",
+  "To The New": "https://www.tothenew.com",
+  "TVS Motor Company": "https://www.tvsmotor.com",
+  "Uneecops": "https://www.uneecops.com",
+  "Unthinkable Solutions": "https://www.unthinkable.co",
+};
+
 export function slugifyCompany(name) {
   return String(name || "")
     .replace(/&/g, " and ")
@@ -81,17 +129,21 @@ function resolveAbs(base, ref) {
 
 function extractHtmlLogoUrls(html, baseUrl) {
   const candidates = [];
-  const og = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
-    || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-  if (og) candidates.push(resolveAbs(baseUrl, og[1]));
-
   const touchIcons = [...html.matchAll(/<link[^>]+rel=["'][^"']*apple-touch-icon[^"']*["'][^>]+href=["']([^"']+)["']/gi)];
   for (const m of touchIcons) candidates.push(resolveAbs(baseUrl, m[1]));
 
+  const icons = [...html.matchAll(/<link[^>]+rel=["'][^"']*icon["'][^>]+href=["']([^"']+)["']/gi)];
+  for (const m of icons) candidates.push(resolveAbs(baseUrl, m[1]));
+
   const headerMatch = html.match(/<header\b[\s\S]*?<\/header>/i);
   if (headerMatch) {
-    const imgs = [...headerMatch[0].matchAll(/<img[^>]+src=["']([^"']+)["']/gi)];
-    for (const m of imgs.slice(0, 3)) candidates.push(resolveAbs(baseUrl, m[1]));
+    const imgs = [...headerMatch[0].matchAll(/<img[^>]+>/gi)];
+    for (const tag of imgs) {
+      if (!/logo|brand/i.test(tag[0])) continue;
+      if (/arrow|chevron|search|menu|close/i.test(tag[0])) continue;
+      const src = tag[0].match(/src=["']([^"']+)["']/i);
+      if (src) candidates.push(resolveAbs(baseUrl, src[1]));
+    }
   }
   return [...new Set(candidates.filter(Boolean))];
 }
@@ -224,41 +276,37 @@ async function main() {
 
     let ok = false;
     let source = "";
-    const { domain, wikimediaFile } = await lookupWikidata(name);
+    const knownDomain = KNOWN_DOMAINS[name] || null;
+    const queryName = SEARCH_ALIASES[name] || name;
+    const { domain: wikiDomain, wikimediaFile } = await lookupWikidata(queryName);
+    const domain = wikiDomain || knownDomain;
 
-    // 1. Company site HTML (og:image, apple-touch-icon, header img)
-    if (domain && (await isAllowedByRobots(domain))) {
-      const pageRes = await safeFetch(domain, { accept: "text/html" });
-      if (pageRes) {
-        const html = await pageRes.text();
-        for (const cUrl of extractHtmlLogoUrls(html, pageRes.url || domain)) {
-          if (await downloadAndProcessWebp(cUrl, outPath)) {
-            ok = true; source = "site-html"; break;
-          }
-        }
-      }
-    }
-
-    // 2. Company favicon.ico
-    if (!ok && domain) {
-      const favUrl = `${domain}/favicon.ico`;
-      if (await downloadAndProcessWebp(favUrl, outPath)) {
-        ok = true; source = "favicon";
-      }
-    }
-
-    // 3. Wikimedia Commons (Wikidata P154 first, then Commons search)
-    if (!ok && wikimediaFile) {
+    // 1. Wikidata P154 official logo
+    if (wikimediaFile) {
       const wUrl = await wikimediaFileToUrl(wikimediaFile);
       if (await downloadAndProcessWebp(wUrl, outPath)) {
         ok = true; source = "wikidata-p154";
       }
     }
-    if (!ok) {
-      for (const wUrl of await searchWikimediaLogo(name)) {
-        if (await downloadAndProcessWebp(wUrl, outPath)) {
-          ok = true; source = "wikimedia-commons"; break;
+
+    // 2. Company site icons & header logo (apple-touch-icon, link icon, logo-tagged header img)
+    if (!ok && domain && (await isAllowedByRobots(domain))) {
+      const pageRes = await safeFetch(domain, { accept: "text/html" });
+      if (pageRes) {
+        const html = await pageRes.text();
+        for (const cUrl of extractHtmlLogoUrls(html, pageRes.url || domain)) {
+          if (await downloadAndProcessWebp(cUrl, outPath)) {
+            ok = true; source = "site-icon"; break;
+          }
         }
+      }
+    }
+
+    // 3. Company favicon.ico
+    if (!ok && domain) {
+      const favUrl = `${domain}/favicon.ico`;
+      if (await downloadAndProcessWebp(favUrl, outPath)) {
+        ok = true; source = "favicon";
       }
     }
 
