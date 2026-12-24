@@ -11,3 +11,11 @@ local.db-wal
 .DS_Store
 Thumbs.db
 *.patch
+
+# Company logos are uploaded to Netlify Blobs, never committed.
+# public/logos/manifest.json stays in git (it is text); the images do not.
+public/logos/*.webp
+public/logos/*.png
+public/logos/*.svg
+public/logos/*.jpg
+logos-upload/

@@ -12,6 +12,13 @@
   to = "/.netlify/functions/api/:splat"
   status = 200
 
+# Company logos live in Netlify Blobs, not in git. public/logos/manifest.json is still a
+# static file (static files win over redirects), so only the logo binaries reach the function.
+[[redirects]]
+  from = "/logos/:file"
+  to = "/.netlify/functions/logo?file=:file"
+  status = 200
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

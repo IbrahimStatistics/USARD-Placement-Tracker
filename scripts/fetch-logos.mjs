@@ -17,12 +17,14 @@
  *    than 40px (very tall) is re-fitted by width so it stays legible.
  *  - public/logos/manifest.json maps the exact company name the site uses to its file.
  *    Companies with no usable logo stay out of the manifest and fall back to initials.
+ *  - Logo images are written to logos-upload/ (gitignored), never into public/logos: they are
+ *    uploaded to the Netlify Blobs "logos" store with scripts/upload-logos.mjs.
  */
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 
-const LOGOS_DIR = path.resolve("public/logos");
+const LOGOS_DIR = path.resolve(process.env.LOGOS_DIR || "logos-upload");
 const MANIFEST_PATH = path.join(LOGOS_DIR, "manifest.json");
 const UA =
   "USARDPlacementTrackerLogoFetcher/1.0 (+https://usard-placement-tracker.netlify.app; logo sourcing script)";

@@ -3,6 +3,7 @@ import { escapeHtml } from "../format.js";
 
 let manifestCache = null;
 let manifestPromise = null;
+let fallbackInstalled = false;
 
 export function companyInitials(name) {
   const words = String(name || "")
@@ -42,7 +43,35 @@ export function loadLogoManifest() {
   return manifestPromise;
 }
 
+function initialsSpanHtml(name) {
+  return `<span class="company-logo-initials" style="color:${initialsColor(name)}">${escapeHtml(companyInitials(name))}</span>`;
+}
+
+/**
+ * Logos are served from Netlify Blobs by a function at /logos/<file>. A logo that has not
+ * been uploaded yet answers 404, so swap that one plate to the company initials instead of
+ * leaving a broken image. One capture-phase listener covers every tile, including tiles
+ * rendered after this runs.
+ */
+export function installLogoFallback() {
+  if (fallbackInstalled || typeof document === "undefined" || !document.addEventListener) return;
+  fallbackInstalled = true;
+  document.addEventListener(
+    "error",
+    (event) => {
+      const img = event.target;
+      if (!img || img.tagName !== "IMG" || !img.classList || !img.classList.contains("company-logo-img")) return;
+      const plate = img.closest ? img.closest(".company-logo-plate") : null;
+      if (!plate || plate.dataset.fallbackApplied === "1") return;
+      plate.dataset.fallbackApplied = "1";
+      plate.innerHTML = initialsSpanHtml(img.dataset.company || "");
+    },
+    true
+  );
+}
+
 export function companyLogoHtml(companyName, manifest = manifestCache, size = 28) {
+  installLogoFallback();
   const name = String(companyName || "");
   const px = Number(size) >= 44 ? 44 : Number(size) >= 36 ? 36 : 28;
   const plateClass = px === 44
@@ -52,7 +81,7 @@ export function companyLogoHtml(companyName, manifest = manifestCache, size = 28
       : "company-logo-plate";
   const file = manifest && Object.prototype.hasOwnProperty.call(manifest, name) ? manifest[name] : "";
   if (file) {
-    return `<span class="${plateClass}" aria-hidden="true"><img class="company-logo-img" src="/logos/${encodeURIComponent(file)}" alt="" width="${px}" height="${px}" loading="lazy" decoding="async"></span>`;
+    return `<span class="${plateClass}" aria-hidden="true"><img class="company-logo-img" src="/logos/${encodeURIComponent(file)}" data-company="${escapeHtml(name)}" alt="" width="${px}" height="${px}" loading="lazy" decoding="async"></span>`;
   }
-  return `<span class="${plateClass}" aria-hidden="true"><span class="company-logo-initials" style="color:${initialsColor(name)}">${escapeHtml(companyInitials(name))}</span></span>`;
+  return `<span class="${plateClass}" aria-hidden="true">${initialsSpanHtml(name)}</span>`;
 }

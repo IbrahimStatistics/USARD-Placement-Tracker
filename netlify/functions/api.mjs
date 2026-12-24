@@ -54,6 +54,7 @@ import {
   runWebWorkbookImport,
 } from "./lib/agent.mjs";
 import { exportAdminPlacementsCsv, exportStudentsCsv } from "./lib/exportCsv.mjs";
+import { listLogos, uploadLogos } from "./lib/logos.mjs";
 
 export const config = { region: "sin" };
 
@@ -238,6 +239,12 @@ export async function handler(event) {
       await deleteAnnouncement(db, annMatch[1]);
       await purgePlacementsCache();
       return noContent();
+    }
+
+    if (route === "/admin/logos") {
+      methodCheck(method, ["GET", "POST"]);
+      if (method === "GET") return json(200, await listLogos());
+      return json(200, await uploadLogos(parseJsonBody(event)));
     }
 
     if (route === "/admin/roster") {
