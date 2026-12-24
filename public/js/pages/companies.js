@@ -9,6 +9,7 @@ import { renderMatrixTable, skeletonCardsHtml, skeletonTilesHtml } from "../comp
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
 import { beginProgress, fadeIn, finishProgress, observeReveal, prefersReducedMotion, resetProgress, staggerList } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
+import { companyLogoHtml, getLogoManifestSync, loadLogoManifest } from "../components/logos.js";
 import { OFFICIAL_2025_26 } from "../official-report.js";
 
 const SORT_ITEMS = [
@@ -33,6 +34,7 @@ export function renderCompanies(root) {
   let hasLoadedOnce = false;
   let prevCoSig = "";
   let barRevealCleanup = null;
+  let logoManifest = getLogoManifestSync();
   const official = OFFICIAL_2025_26;
   let lastData = null;
 
@@ -215,7 +217,7 @@ export function renderCompanies(root) {
   function officialTileHtml(entry) {
     const label = entry.students === 1 ? "student" : "students";
     return `<article class="company-tile company-tile--official" role="button" tabindex="0" aria-haspopup="dialog" data-official-company="${escapeHtml(entry.company)}">
-        <h2 class="company-tile-title" title="${escapeHtml(entry.company)}">${escapeHtml(entry.company)}</h2>
+        <h2 class="company-tile-title" title="${escapeHtml(entry.company)}">${companyLogoHtml(entry.company, logoManifest)}<span class="company-tile-title-text">${escapeHtml(entry.company)}</span></h2>
         <div class="company-tile-counts">
           <div class="company-tile-offers"><span class="company-tile-num num">${entry.students}</span><span class="muted" style="font-size:var(--text-sm)">${label}</span></div>
           <div class="text-2 num" style="font-size:var(--text-sm)">${escapeHtml(entry.package)}</div>
@@ -284,7 +286,7 @@ export function renderCompanies(root) {
       const stuLabel = c.students_count === 1 ? "student" : "students";
       const ratio = Math.max(0.04, c.offers_count / maxOffers).toFixed(3);
       return `<article class="company-tile" role="button" tabindex="0" aria-haspopup="dialog" data-select-company="${escapeHtml(c.company)}">
-        <h2 class="company-tile-title" title="${escapeHtml(c.company)}">${escapeHtml(c.company)}</h2>
+        <h2 class="company-tile-title" title="${escapeHtml(c.company)}">${companyLogoHtml(c.company, logoManifest)}<span class="company-tile-title-text">${escapeHtml(c.company)}</span></h2>
         <div class="company-tile-counts">
           <div class="company-tile-offers"><span class="company-tile-num num">${c.offers_count}</span><span class="muted" style="font-size:var(--text-sm)">offers</span></div>
           <div class="text-2 num" style="font-size:var(--text-sm)">${c.students_count} ${stuLabel}</div>
@@ -378,6 +380,7 @@ export function renderCompanies(root) {
   loadList();
   loadMatrix();
   getJson("/api/meta").then((m) => { meta = m; renderFilterControls(); if (lastData) renderTiles(lastData); }).catch(() => { /* ignore */ });
+  if (!logoManifest) loadLogoManifest().then((m) => { logoManifest = m; if (lastData) renderTiles(lastData); });
 
   return () => {
     resetProgress();

@@ -1,5 +1,6 @@
 import { escapeHtml, formatDash, formatDate, formatPercent } from "../format.js";
 import { hrefWith } from "../state.js";
+import { companyLogoHtml } from "./logos.js";
 
 export function skeletonRowsHtml(colCount, rowCount = 6) {
   const rows = [];
@@ -176,16 +177,16 @@ export function studentPlainRowHtml(s) {
   </button>`;
 }
 
-export function rankingBodyHtml(rows, view, state = {}) {
+export function rankingBodyHtml(rows, view, state = {}, logoManifest = null) {
   if (rows.length === 0) return `<p class="muted">No companies match this selection.</p>`;
   if (view === "list") {
     const maxOffers = Math.max(...rows.map((r) => r.offers_count), 1);
     return `<ol class="rank-list">${rows.map((c, idx) => {
       const pct = Math.max(2, (c.offers_count / maxOffers) * 100);
-      return `<li class="rank-item"><span class="muted num">${idx + 1}</span><div><a href="${escapeHtml(hrefWith("/companies", state, {}, { company: c.company }))}"><strong>${escapeHtml(c.company)}</strong></a><div class="rank-bar-track"><div class="rank-bar-fill" style="width:${pct.toFixed(1)}%"></div></div></div><span class="num">${c.offers_count} <span class="muted">(${c.students_count})</span></span></li>`;
+      return `<li class="rank-item"><span class="muted num">${idx + 1}</span><div><a class="company-name-row" href="${escapeHtml(hrefWith("/companies", state, {}, { company: c.company }))}">${companyLogoHtml(c.company, logoManifest)}<strong>${escapeHtml(c.company)}</strong></a><div class="rank-bar-track"><div class="rank-bar-fill" style="width:${pct.toFixed(1)}%"></div></div></div><span class="num">${c.offers_count} <span class="muted">(${c.students_count})</span></span></li>`;
     }).join("")}</ol>`;
   }
-  return `<div class="table-wrap"><table class="data-table"><thead><tr><th class="col-num">#</th><th>Company</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Roles</th><th>First post</th><th>Latest post</th></tr></thead><tbody>${rows.map((c, idx) => `<tr><td class="col-num">${idx + 1}</td><td><a href="${escapeHtml(hrefWith("/companies", state, {}, { company: c.company }))}">${escapeHtml(c.company)}</a></td><td class="col-num">${c.offers_count}</td><td class="col-num">${c.students_count}</td><td class="col-num">${c.roles_count}</td><td class="num">${formatDash(formatDate(c.first_post_date))}</td><td class="num">${formatDash(formatDate(c.latest_post_date))}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="data-table"><thead><tr><th class="col-num">#</th><th>Company</th><th class="col-num">Offers</th><th class="col-num">Students</th><th class="col-num">Roles</th><th>First post</th><th>Latest post</th></tr></thead><tbody>${rows.map((c, idx) => `<tr><td class="col-num">${idx + 1}</td><td><a class="company-name-row" href="${escapeHtml(hrefWith("/companies", state, {}, { company: c.company }))}">${companyLogoHtml(c.company, logoManifest)}<span>${escapeHtml(c.company)}</span></a></td><td class="col-num">${c.offers_count}</td><td class="col-num">${c.students_count}</td><td class="col-num">${c.roles_count}</td><td class="num">${formatDash(formatDate(c.first_post_date))}</td><td class="num">${formatDash(formatDate(c.latest_post_date))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 export function batchesTableHtml(items, state = {}) {

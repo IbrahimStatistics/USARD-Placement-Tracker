@@ -7,6 +7,7 @@ import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixT
 import { errorStateHtml } from "../components/empty.js";
 import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, kpiItemHtml, resetProgress } from "../components/motion.js";
 import { renderAllCharts } from "../charts/charts.js";
+import { getLogoManifestSync, loadLogoManifest } from "../components/logos.js";
 import { OFFICIAL_2025_26, officialAveragePackage } from "../official-report.js";
 
 export function renderOverview(root) {
@@ -16,6 +17,9 @@ export function renderOverview(root) {
   let rankingMode = "10";
   let rankingView = "list";
   let latestMeta = { batches: [], branches: [] };
+  let logoManifest = getLogoManifestSync();
+  let lastRankRows = null;
+  let lastRankTotal = 0;
   const official = OFFICIAL_2025_26;
   let latestBatchCount = null;
   let filterCleanup = null;
@@ -117,6 +121,8 @@ export function renderOverview(root) {
   }
 
   function renderRankingContent(rows, totalCount) {
+    lastRankRows = rows;
+    lastRankTotal = totalCount;
     const host = root.querySelector("#ov-ranking");
     const capNote = rankingLimit === 100 && totalCount > 100
       ? `Top 100 of ${totalCount} — <a href="${escapeHtml(hrefWith("/companies", state))}">view all companies</a>`
@@ -133,7 +139,7 @@ export function renderOverview(root) {
       </div>
     </div>`;
 
-    const body = rankingBodyHtml(rows, rankingView, state);
+    const body = rankingBodyHtml(rows, rankingView, state, logoManifest);
     host.innerHTML = `<div class="panel-head"><h2 class="section-title">Company ranking</h2><span class="muted" style="font-size:var(--text-sm)">${capNote}</span></div>${controls}<div style="margin-top:var(--space-3)">${body}</div>`;
     for (const b of host.querySelectorAll("[data-rank-limit]")) {
       b.addEventListener("click", () => {
@@ -313,6 +319,7 @@ export function renderOverview(root) {
 
   renderFilterControls();
   loadData();
+  if (!logoManifest) loadLogoManifest().then((m) => { logoManifest = m; if (!aborted && lastRankRows) renderRankingContent(lastRankRows, lastRankTotal); });
   getJson("/api/meta", null, metaCtrl.signal).then((meta) => {
     if (aborted) return;
     latestMeta = meta;
