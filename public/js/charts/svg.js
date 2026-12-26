@@ -143,7 +143,7 @@ export function donutChartSvg({ rows, labelKey, valueKey, filterType = "", rawLa
     return `<span class="chart-legend-item"><span class="chart-swatch" style="background:${colors[idx] || colors[4]}"></span>${escapeHtml(lbl)}: <strong class="num">${val}</strong></span>`;
   }).join("");
 
-  return `<svg class="chart-svg" viewBox="0 0 200 200" style="max-width:200px;margin:0 auto" role="img" aria-label="${escapeHtml(ariaLabel)}">
+  return `<svg class="chart-svg chart-svg--donut" viewBox="0 0 200 200" role="img" aria-label="${escapeHtml(ariaLabel)}">
     ${slices}
     <text class="chart-value-text" x="${cx}" y="${cy + 5}" text-anchor="middle" style="font-size:18px;font-weight:700">${total}</text>
   </svg><div class="chart-legend" style="justify-content:center">${legend}</div>`;

@@ -38,6 +38,11 @@
   overflow-x: auto;
 }
 
+.chart-svg--donut {
+  max-width: 200px;
+  margin: 0 auto;
+}
+
 .chart-tooltip {
   position: absolute;
   left: 0;
@@ -195,6 +200,34 @@
   .charts-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* A donut card is half empty once the row sets its height: the ring is fixed at
+     200px while its neighbour is 700px tall. Let the ring grow into the space the
+     row gives it. The viewBox carries the slices, the strokes and the centre
+     figure, so the chart scales as one piece and the type grows with it; the
+     legend is HTML, so it steps up one size to match. Below this width each card
+     is its own row and there is nothing to fill, so phones keep the old size. */
+  .chart-card[data-chart-card="branch-mix"] .chart-svg-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-3);
+  }
+
+  .chart-card[data-chart-card="branch-mix"] .chart-svg--donut {
+    width: 100%;
+    max-width: 430px;
+    max-height: 100%;
+    height: auto;
+    margin: 0 auto;
+  }
+
+  .chart-card[data-chart-card="branch-mix"] .chart-legend {
+    font-size: var(--text-sm);
+  }
+
   .chart-card--wide {
     grid-column: 1 / -1;
   }
