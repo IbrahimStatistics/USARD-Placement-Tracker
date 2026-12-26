@@ -80,12 +80,71 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
   window.addEventListener("resize", moveIndicator);
   requestAnimationFrame(moveIndicator);
 
+  // On a phone the tab strip stays pinned while the title and the two buttons tuck
+  // above the top edge once you scroll down, and come back when you scroll up. The
+  // header keeps its height the whole time, so nothing below it moves.
+  const headerEl = slot.querySelector(".site-header");
+  const navEl = slot.querySelector(".header-nav");
+  const COMPACT_AT = 64;
+
+  // How far the header has to slide up to leave only the tab strip showing. Read
+  // from the layout instead of guessing, so a wrapped row at a narrow width still
+  // lines the tabs up with the top edge.
+  function measureShift() {
+    if (!headerEl || !navEl) return;
+    // Leave a few pixels of the gap above the tabs so the strip does not sit flush
+    // against the top edge of the screen.
+    const shift = Math.round(navEl.getBoundingClientRect().top - headerEl.getBoundingClientRect().top) - 6;
+    headerEl.style.setProperty("--compact-shift", `${shift}px`);
+  }
+
+  const FLIP_AT = 24;
+  let compact = false;
+  let lastY = window.scrollY;
+  let acc = 0;
+  let ticking = false;
+
+  function setCompact(next) {
+    if (next === compact || !headerEl) return;
+    compact = next;
+    headerEl.dataset.compact = next ? "true" : "false";
+  }
+
+  function readScroll() {
+    ticking = false;
+    const y = window.scrollY;
+    const dy = y - lastY;
+    if (dy === 0) return;
+    lastY = y;
+    if (y <= COMPACT_AT) { acc = 0; setCompact(false); return; }
+    // Ignore the bounce past the end of the page.
+    if (y + window.innerHeight >= document.documentElement.scrollHeight - 2) { acc = 0; return; }
+    // Travel in one direction has to add up before the header moves, so a wobble
+    // in the middle of a fling cannot flip it back and forth.
+    acc = (acc === 0 || Math.sign(dy) === Math.sign(acc)) ? acc + dy : dy;
+    if (acc > FLIP_AT) { acc = 0; setCompact(true); }
+    else if (acc < -FLIP_AT) { acc = 0; setCompact(false); }
+  }
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(readScroll);
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", measureShift);
+  requestAnimationFrame(measureShift);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureShift).catch(() => {});
+
   return {
     setActive,
     destroy() {
       document.removeEventListener("themechange", syncThemeButton);
       document.removeEventListener("filterschange", syncNavLinks);
       window.removeEventListener("resize", moveIndicator);
+      window.removeEventListener("resize", measureShift);
+      window.removeEventListener("scroll", onScroll);
     },
   };
 }

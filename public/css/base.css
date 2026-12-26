@@ -515,6 +515,23 @@ html.theme-transition .pill {
   }
 }
 
+/* Phone: the header stays pinned, but scrolling down tucks the title and the two
+   buttons above the top edge so only the tab strip remains. It is a transform, so
+   the header keeps its height and the page below never reflows. While tucked, the
+   strip is solid instead of translucent so page content cannot show through. */
+@media (max-width: 1023px) {
+  .site-header {
+    transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out);
+  }
+
+  .site-header[data-compact="true"] {
+    transform: translateY(calc(-1 * var(--compact-shift, 60px)));
+    background: var(--panel-solid-mobile);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ambient-wash, .progress-rail {
     display: none !important;
