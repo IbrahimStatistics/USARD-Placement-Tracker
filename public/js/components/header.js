@@ -1,5 +1,6 @@
 import { escapeHtml } from "../format.js";
 import { hrefWith, readState } from "../state.js";
+import { mountSiteSearch } from "./sitesearch.js";
 
 const NAV_ITEMS = [
   { name: "overview", label: "Overview", path: "/" },
@@ -17,7 +18,7 @@ export function themeIconMarkup(theme) {
   return theme === "dark" ? SUN_ICON : MOON_ICON;
 }
 
-export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPrint }) {
+export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPrint, onNavigate }) {
   const initialState = readState(window.location.search);
   const linksHtml = NAV_ITEMS.map((item) => {
     const current = item.name === activeRoute ? ` aria-current="page"` : "";
@@ -29,7 +30,9 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand" data-nav-path="/" href="${escapeHtml(hrefWith("/", initialState))}">USARD Placement Tracker</a>
-        <nav class="header-nav" aria-label="Primary"><span class="nav-indicator" aria-hidden="true"></span>${linksHtml}</nav>
+        <div class="header-nav-row">
+          <nav class="header-nav" aria-label="Primary"><span class="nav-indicator" aria-hidden="true"></span>${linksHtml}</nav>
+        </div>
         <div class="header-controls">
           <button type="button" class="btn btn-icon" data-action="theme" aria-label="Switch to ${theme === "dark" ? "light" : "dark"} theme" title="Toggle theme">${themeIconMarkup(theme)}</button>
           <button type="button" class="btn btn-icon" data-action="print" aria-label="Print this page" title="Print">${PRINT_ICON}</button>
@@ -38,6 +41,16 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
       <div class="progress-rail" aria-hidden="true"><div class="progress-bar" id="top-progress-bar"></div></div>
     </header>
   `;
+
+  // The universal search lives in the tab strip, which is the one part of the
+  // header that stays on screen when it tucks on a phone.
+  const navRow = slot.querySelector(".header-nav-row");
+  const headerElRef = slot.querySelector(".site-header");
+  const siteSearch = mountSiteSearch({
+    row: navRow,
+    headerEl: headerElRef,
+    onNavigate: (href) => { if (typeof onNavigate === "function") onNavigate(href); },
+  });
 
   const themeBtn = slot.querySelector('[data-action="theme"]');
   const printBtn = slot.querySelector('[data-action="print"]');
@@ -112,6 +125,9 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
 
   function readScroll() {
     ticking = false;
+    // While the search field is open the header stays where it is, so the field
+    // and the results under it do not move while someone is typing.
+    if (navRow && navRow.classList.contains("is-search-open")) { acc = 0; return; }
     const y = window.scrollY;
     const dy = y - lastY;
     if (dy === 0) return;
@@ -140,6 +156,7 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
   return {
     setActive,
     destroy() {
+      siteSearch.destroy();
       document.removeEventListener("themechange", syncThemeButton);
       document.removeEventListener("filterschange", syncNavLinks);
       window.removeEventListener("resize", moveIndicator);

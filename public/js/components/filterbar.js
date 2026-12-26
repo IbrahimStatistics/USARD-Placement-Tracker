@@ -8,13 +8,16 @@ let pendingFocusSelector = null;
 let searchDebounceTimer = null;
 let activeSearchEmit = null;
 
-function buildFieldsHtml({ state, meta, fields, inputId = "flt-q" }) {
+function buildFieldsHtml({ state, meta, fields, inputId = "flt-q", includeSearch = true }) {
   const parts = [];
-  if (fields.search) {
+  if (fields.search && includeSearch) {
     const ph = fields.searchPlaceholder || "Name, enrollment, company, role";
     parts.push(`<div class="field field-search">
       <label class="field-label" for="${inputId}">Search</label>
-      <input class="input" id="${inputId}" name="q" type="search" maxlength="120" placeholder="${escapeHtml(ph)}" value="${escapeHtml(state.q)}">
+      <div class="input-shell">
+        <input class="input" id="${inputId}" name="q" type="search" maxlength="120" placeholder="${escapeHtml(ph)}" value="${escapeHtml(state.q)}">
+        <span class="search-spinner" aria-hidden="true"></span>
+      </div>
     </div>`);
   }
   if (fields.company) {
@@ -150,7 +153,7 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
     fab.addEventListener("click", () => {
       const sheetBody = document.createElement("div");
       sheetBody.innerHTML = `
-        <div class="filter-grid">${buildFieldsHtml({ state, meta, fields, inputId: "flt-q-sheet" })}</div>
+        <div class="filter-grid">${buildFieldsHtml({ state, meta, fields, inputId: "flt-q-sheet", includeSearch: false })}</div>
         <div class="filter-actions" style="margin-top: var(--space-3)">
           ${multiToggleHtml}
           ${clearHtml}

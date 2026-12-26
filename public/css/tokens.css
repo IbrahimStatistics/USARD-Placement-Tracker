@@ -71,9 +71,17 @@
   --row-h: 48px;
   --card-row-h: 92px;
   --chart-bar-muted: rgba(91, 101, 114, 0.32);
+  /* Five families, not five steps of one: the donut slices sit next to each other at
+     similar sizes, so a single-hue ramp left them unreadable. The accent keeps the
+     largest slice, the rest are separate families at comparable weight. Each pair
+     stays at least 15 dE apart under simulated deuteranopia and protanopia, and
+     every one holds 3:1 against both the light and the dark panel so the legend
+     dots read in both themes. */
   --chart-donut-1: #0F766E;
-  --chart-donut-2: rgba(15, 118, 110, 0.65);
-  --chart-donut-3: rgba(15, 118, 110, 0.35);
+  --chart-donut-2: #3F6FA8;
+  --chart-donut-3: #A5761F;
+  --chart-donut-4: #B4695A;
+  --chart-donut-5: #9C84B0;
   --chart-grid: rgba(15, 23, 42, 0.08);
 }
 

@@ -418,10 +418,25 @@ html.theme-transition .pill {
   gap: var(--space-2);
 }
 
-.header-nav {
+/* The tab strip and the search button share one row on a phone. The row is what
+   gets pinned (it is the last row of the header, so tucking the header leaves it
+   on screen), and the search field opens on top of it, which is why nothing below
+   the header moves when the field appears. */
+.header-nav-row {
   position: relative;
   order: 3;
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.header-nav {
+  position: relative;
+  order: 0;
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -514,9 +529,17 @@ html.theme-transition .pill {
     flex-wrap: nowrap;
     padding-block: var(--space-2);
   }
+  /* The wrapper exists only to group the strip and the search button on a phone;
+     on desktop it must not exist as a box, so the header lays out as it always has. */
+  .header-nav-row {
+    display: contents;
+  }
   .header-nav {
     order: 0;
     width: auto;
+    /* Content-sized again: the phone rule lets the strip grow so it can share the
+       row with the search button. */
+    flex: 0 0 auto;
     overflow: visible;
     justify-content: center;
   }

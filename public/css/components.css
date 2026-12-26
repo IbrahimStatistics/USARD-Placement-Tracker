@@ -142,7 +142,9 @@
 
 /* ---- Focus: boxed controls ----------------------------------------------
    A control that already has a border never gets a second line beside it: the
-   border takes the ring colour and a soft glow replaces the outline. */
+   border takes the ring colour and a soft glow replaces the outline.
+   The site search field is exempt: it sits inside a pill that carries the ring,
+   and drawing this one too puts a second rectangle inside the pill. */
 .btn:focus-visible,
 .page-btn:focus-visible,
 .combo-trigger:focus-visible,
@@ -150,7 +152,7 @@
 .input:focus-visible,
 .textarea:focus-visible,
 select:focus-visible,
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.site-search-input):focus-visible,
 .company-tile:focus-visible,
 .newest-item:focus-visible,
 .company-student-row:focus-visible {
@@ -834,5 +836,362 @@ th[aria-sort="descending"] .sort-indicator {
 @media (min-width: 1024px) {
   .data-table {
     font-size: var(--table-font-lg);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Search: one control on a phone, one field on desktop, one shared working state.
+
+   The working state is a class on <html> set by components/searchbusy.js, which
+   is driven by the request itself. It is deliberately the same signal in both
+   places: the field shows a spinner, the results area shows a sweeping line, and
+   the panel shows skeletons and the word "Searching". Nothing appears for an
+   answer that lands inside 180ms, and once shown it stays 260ms, so a fast
+   search never blinks.
+--------------------------------------------------------------------------- */
+
+.nav-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline-strong);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.nav-search-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--row-hover);
+}
+
+.nav-search-btn[aria-expanded="true"] {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.site-search {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3) var(--space-1);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent);
+  background: var(--panel-solid);
+}
+
+.header-nav-row.is-search-open .header-nav,
+.header-nav-row.is-search-open .nav-search-btn {
+  /* Kept in the layout so the strip keeps its exact height while the field is open. */
+  visibility: hidden;
+}
+
+.header-nav-row.is-search-open .site-search {
+  display: flex;
+}
+
+.site-search-glyph {
+  display: inline-flex;
+  color: var(--text-3);
+  flex: 0 0 auto;
+}
+
+.site-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: calc(var(--control-h) - 8px);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-row-name);
+  font-weight: 500;
+}
+
+.site-search-input::placeholder {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+/* The field's own focus ring would draw a second rectangle inside the pill; the
+   pill takes the ring instead. */
+.site-search-input:focus,
+.site-search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.site-search:focus-within {
+  box-shadow: 0 0 0 var(--focus-glow-width) var(--focus-glow);
+}
+
+.site-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.site-search-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.site-search-close:hover {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+/* The working line, under the field, in the same accent the page already uses for
+   its top progress bar. */
+.site-search::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.3);
+  transform-origin: left center;
+  transition: opacity var(--dur-1) var(--ease-out);
+  pointer-events: none;
+}
+
+.site-search-spinner,
+.search-spinner {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
+  animation: search-spin 720ms linear infinite;
+}
+
+html.is-search-busy .site-search-spinner,
+html.is-search-busy .search-spinner {
+  opacity: 1;
+}
+
+html.is-search-busy .site-search::after {
+  opacity: 1;
+  animation: search-sweep 2.6s var(--ease-out) forwards;
+}
+
+@keyframes search-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* The same idea as the page's top progress bar: it creeps toward the end of the
+   line while the request is out, so it reads as "still working" without looping. */
+@keyframes search-sweep {
+  0% { transform: scaleX(0.05); }
+  55% { transform: scaleX(0.7); }
+  100% { transform: scaleX(0.92); }
+}
+
+/* Desktop keeps its own field; this is the same working state on it. */
+.input-shell {
+  position: relative;
+  display: block;
+}
+
+.field-search .input {
+  padding-right: 38px;
+}
+
+.input-shell .search-spinner {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  margin-top: -7px;
+  pointer-events: none;
+}
+
+/* The desktop field carries the working line itself, at its bottom edge, so the
+   state belongs to the control that started it. */
+.field-search .input-shell::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.05);
+  transform-origin: left center;
+  transition: opacity var(--dur-1) var(--ease-out);
+  pointer-events: none;
+}
+
+html.is-search-busy .field-search .input-shell::after {
+  opacity: 1;
+  animation: search-sweep 2.6s var(--ease-out) forwards;
+}
+
+.site-search-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--site-search-top, 0px);
+  z-index: 39;
+  display: none;
+  max-height: calc(100dvh - var(--site-search-top, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--panel-popover);
+  border-bottom: 1px solid var(--hairline);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.10);
+  -webkit-backdrop-filter: blur(var(--blur-panel));
+  backdrop-filter: blur(var(--blur-panel));
+  animation: search-panel-in var(--dur-1) var(--ease-out);
+}
+
+@keyframes search-panel-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.site-search-panel[data-state="results"],
+.site-search-panel[data-state="empty"],
+.site-search-panel[data-state="error"] {
+  display: block;
+}
+
+/* A pending search stays invisible until the shared signal says it is slow
+   enough to be worth showing, so a quick answer never flashes a skeleton. */
+html.is-search-busy .site-search-panel[data-state="pending"] {
+  display: block;
+}
+
+/* The Filters button would otherwise float over the open results. */
+html.has-site-search .mobile-filter-fab {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.site-search-results {
+  padding: var(--space-2) var(--space-3) var(--space-4);
+}
+
+.site-search-group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: var(--space-2) var(--space-2) var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.site-search-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 10px var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-search-row:hover,
+.site-search-row:focus-visible {
+  background: var(--row-hover);
+}
+
+.site-search-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-inset);
+}
+
+.site-search-row-main {
+  font-size: var(--text-row-name);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.site-search-row-meta {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.site-search-status,
+.site-search-empty,
+.site-search-error {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-3);
+}
+
+.site-search-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+
+.site-search-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-search-spinner,
+  .search-spinner {
+    animation: none;
+    border-top-color: var(--accent);
+  }
+  .site-search-panel {
+    animation: none;
+  }
+  /* No movement, but the state is still visible: a solid accent line under the
+     field and under the desktop filter bar. */
+  html.is-search-busy .site-search::after,
+  html.is-search-busy .field-search .input-shell::after {
+    animation: none;
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* Phone only. Last in the cascade on purpose: these are the only rules that may
+   win over the definitions above. */
+@media (min-width: 1024px) {
+  .nav-search-btn,
+  .site-search,
+  .site-search-panel {
+    display: none;
   }
 }

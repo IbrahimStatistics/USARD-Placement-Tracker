@@ -120,7 +120,7 @@ export function donutChartSvg({ rows, labelKey, valueKey, filterType = "", rawLa
   const r = 68;
   const strokeW = 24;
   const circ = 2 * Math.PI * r;
-  const colors = ["var(--chart-donut-1)", "var(--chart-donut-2)", "var(--chart-donut-3)", "var(--chart-bar-muted)", "var(--hairline-strong)"];
+  const colors = ["var(--chart-donut-1)", "var(--chart-donut-2)", "var(--chart-donut-3)", "var(--chart-donut-4)", "var(--chart-donut-5)"];
   let offset = 0;
 
   const slices = rows.map((row, idx) => {

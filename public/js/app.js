@@ -102,6 +102,7 @@ function mountHeader(routeName) {
     getTheme: getCurrentTheme,
     onToggleTheme: toggleTheme,
     onPrint: () => window.print(),
+    onNavigate: (href) => router.navigate(href),
   });
 }
 

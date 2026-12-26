@@ -129,6 +129,9 @@ export function createRouter({ onRoute }) {
   }
 
   function onPopState() {
+    // The site search pushes an entry so Back closes it; that pop changes no URL,
+    // and re-rendering here would refetch the list behind the open panel.
+    if (document.documentElement.classList.contains("has-site-search")) return;
     scrollPositions.set(activePath, window.scrollY);
     renderCurrent({ restoreScroll: true });
   }

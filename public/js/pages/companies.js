@@ -8,6 +8,7 @@ import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
 import { renderMatrixTable, skeletonCardsHtml, skeletonTilesHtml } from "../components/table.js";
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
 import { beginProgress, fadeIn, finishProgress, observeReveal, prefersReducedMotion, resetProgress, staggerList } from "../components/motion.js";
+import { beginSearchBusy, endSearchBusy } from "../components/searchbusy.js";
 import { showToast } from "../components/toast.js";
 import { companyLogoHtml, getLogoManifestSync, loadLogoManifest } from "../components/logos.js";
 import { OFFICIAL_2025_26 } from "../official-report.js";
@@ -332,9 +333,11 @@ export function renderCompanies(root) {
     const { signal } = activeCtrl;
     const isFilterReload = hasLoadedOnce;
     const resEl = root.querySelector("#co-results");
+    const isSearch = Boolean(state.q);
     if (!isFilterReload) resEl.innerHTML = `<div class="company-tiles-grid">${skeletonTilesHtml(6)}</div>`;
     else resEl.classList.add("is-busy");
     if (isFilterReload) beginProgress();
+    if (isSearch) beginSearchBusy();
     try {
       const data = await getJson("/api/companies", {
         q: state.q, batch: state.batch, sort: state.sort, dir: state.dir,

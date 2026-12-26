@@ -9,6 +9,7 @@ import { patchKeyedList, skeletonRowsHtml, sortableHeaderHtml, studentPlainRowHt
 import { emptyStateHtml, errorStateHtml } from "../components/empty.js";
 import { beginProgress, captureRects, createCountAnimator, fadeIn, finishProgress, playFlip, prefersReducedMotion, resetProgress, staggerList } from "../components/motion.js";
 import { showToast } from "../components/toast.js";
+import { beginSearchBusy, endSearchBusy } from "../components/searchbusy.js";
 
 const PHONE_SORT_ITEMS = [
   { value: "post_date", label: "Date" },
@@ -226,8 +227,10 @@ export function renderStudents(root) {
     const isFilterReload = hasLoadedOnce;
     const resEl = root.querySelector("#st-results");
     const countEl = root.querySelector("#st-count");
+    const isSearch = Boolean(state.q);
     renderLoading();
     if (isFilterReload) beginProgress();
+    if (isSearch) beginSearchBusy();
     try {
       const data = await getJson("/api/students", {
         q: state.q, batch: state.batch, branch: state.branch, company: state.company,
@@ -253,6 +256,7 @@ export function renderStudents(root) {
       resEl.querySelector("[data-retry]")?.addEventListener("click", () => loadList());
     } finally {
       if (isFilterReload) finishProgress();
+      if (isSearch) endSearchBusy();
     }
   }
 
