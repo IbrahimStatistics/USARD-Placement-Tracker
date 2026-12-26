@@ -15,7 +15,8 @@
  *  - Every file is a 96x96 transparent WebP: the mark is trimmed, then centred and scaled to
  *    fit an 80x80 inner box with its aspect ratio kept. A mark that would end up narrower
  *    than 40px (very tall) is re-fitted by width so it stays legible.
- *  - public/logos/manifest.json maps the exact company name the site uses to its file.
+ *  - scripts/logo-manifest-seed.json maps the exact company name the site uses to its file
+ *    (the live mapping is the company_logo_map table in Turso; this file seeds it).
  *    Companies with no usable logo stay out of the manifest and fall back to initials.
  *  - Logo images are written to logos-upload/ (gitignored), never into public/logos: they are
  *    uploaded to the Netlify Blobs "logos" store with scripts/upload-logos.mjs.
@@ -25,7 +26,8 @@ import path from "node:path";
 import sharp from "sharp";
 
 const LOGOS_DIR = path.resolve(process.env.LOGOS_DIR || "logos-upload");
-const MANIFEST_PATH = path.join(LOGOS_DIR, "manifest.json");
+// The mapping lives in Turso now (company_logo_map). This file is only the seed list.
+const MANIFEST_PATH = path.resolve("scripts/logo-manifest-seed.json");
 const UA =
   "USARDPlacementTrackerLogoFetcher/1.0 (+https://usard-placement-tracker.netlify.app; logo sourcing script)";
 const TIMEOUT_MS = 20000;

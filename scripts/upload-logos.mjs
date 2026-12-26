@@ -14,7 +14,7 @@
  *   node scripts/upload-logos.mjs --verify                # only check what is stored
  *   node scripts/upload-logos.mjs --dry-run               # show the plan, upload nothing
  *
- * Files are matched by name against public/logos/manifest.json, so anything the manifest
+ * Files are matched by name against scripts/logo-manifest-seed.json, so anything the seed
  * points at that is missing both locally and on the site is reported as still missing.
  */
 import fs from "node:fs";
@@ -22,7 +22,8 @@ import path from "node:path";
 import readline from "node:readline";
 
 const DEFAULT_BASE = "https://usard-placement-tracker.netlify.app";
-const MANIFEST_PATH = path.resolve("public/logos/manifest.json");
+// The mapping lives in Turso now (company_logo_map). This file is only the seed list.
+const MANIFEST_PATH = path.resolve("scripts/logo-manifest-seed.json");
 const LOGO_FILE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\.(?:webp|png|svg|jpg)$/;
 const BATCH = 20;
 

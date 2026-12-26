@@ -3,6 +3,7 @@ import { queryAll, queryOne } from "./db.mjs";
 import { HttpError, ValidationError, clampPagination, getHeader, getRawBodyBuffer } from "./http.mjs";
 import { normalizeFilter, normalizeWhitespace } from "./normalize.mjs";
 import { importJsonRows, importWorkbookBuffer } from "./import.mjs";
+import { loadRosterIndex } from "./studentsRoster.mjs";
 
 const MAX_AGENT_BODY_BYTES = 1024 * 1024;
 const MAX_AGENT_ROWS = 500;
@@ -188,7 +189,11 @@ export async function runWebWorkbookImport(db, { buffer, filename, mode, source,
   const dryRun = env.mode === "dry_run";
   let report;
   try {
-    report = await importWorkbookBuffer({ db, buffer, filename, dryRun, duplicatesMode: "skip" });
+    const rosterIndex = await loadRosterIndex(db);
+    report = await importWorkbookBuffer({
+      db, buffer, filename, dryRun, duplicatesMode: "skip",
+      rosterIndex: rosterIndex.total > 0 ? rosterIndex : null,
+    });
   } catch (err) {
     if (err instanceof ValidationError && err.extra?.total_rows !== undefined) {
       const r = err.extra;

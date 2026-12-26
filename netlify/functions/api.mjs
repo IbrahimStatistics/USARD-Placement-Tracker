@@ -1,6 +1,7 @@
 import { ensureDb } from "./lib/db.mjs";
 import {
   HttpError,
+  ValidationError,
   applyPublicCache,
   errorResponse,
   getHeader,
@@ -11,6 +12,7 @@ import {
   noContent,
   parseJsonBody,
   parseMultipart,
+  purgeCacheTags,
   purgePlacementsCache,
 } from "./lib/http.mjs";
 import {
@@ -55,6 +57,20 @@ import {
 } from "./lib/agent.mjs";
 import { exportAdminPlacementsCsv, exportStudentsCsv } from "./lib/exportCsv.mjs";
 import { MAX_LOGO_BODY_BYTES, listLogos, logoResponse, uploadLogos } from "./lib/logos.mjs";
+import {
+  MANIFEST_CACHE_TAG,
+  deleteLogoMapEntry,
+  listLogoMap,
+  manifestResponse,
+  setLogoMapEntries,
+} from "./lib/logoMap.mjs";
+import {
+  deleteStudentRoster,
+  importStudentRoster,
+  listStudentRoster,
+  loadRosterIndex,
+  lookupRosterByName,
+} from "./lib/studentsRoster.mjs";
 
 export const config = { region: "sin" };
 
@@ -83,6 +99,14 @@ export async function handler(event) {
     }
 
     const db = await ensureDb();
+
+    // The company -> logo file mapping. This URL used to be a static file in public/logos;
+    // it is served from the company_logo_map table now, at the same path and with the same
+    // shape ({ "Company": "file.webp" }), so the frontend needed no new request.
+    if (route === "/logos/manifest.json") {
+      methodCheck(method, ["GET", "HEAD"]);
+      return await manifestResponse(db, { method, ifNoneMatch: getHeader(event, "if-none-match") });
+    }
 
     // Company logos: /logos/<file> is rewritten here by netlify.toml and served straight
     // from the company_logos table, so the grid never touches Blobs or the filesystem.
@@ -200,12 +224,14 @@ export async function handler(event) {
       if (!upload) throw new HttpError(400, "Missing file field in multipart upload");
       const dryRun = String(fields.dry_run ?? "true").toLowerCase() !== "false";
       const duplicatesMode = String(fields.duplicates ?? "skip").toLowerCase();
+      const rosterIndex = await loadRosterIndex(db);
       const report = await importWorkbookBuffer({
         db,
         buffer: upload.data,
         filename: upload.filename,
         dryRun,
         duplicatesMode,
+        rosterIndex: rosterIndex.total > 0 ? rosterIndex : null,
       });
       if (!dryRun && report.inserted_rows > 0) await purgePlacementsCache();
       return json(200, report);
@@ -277,6 +303,60 @@ export async function handler(event) {
       }
       await deleteRoster(db, query);
       await purgePlacementsCache();
+      return noContent();
+    }
+
+    if (route === "/admin/logo-map") {
+      methodCheck(method, ["GET", "PUT", "DELETE"]);
+      if (method === "GET") return json(200, await listLogoMap(db));
+      if (method === "PUT") {
+        const saved = await setLogoMapEntries(db, parseJsonBody(event));
+        await purgeCacheTags([MANIFEST_CACHE_TAG]);
+        return json(200, saved);
+      }
+      const removed = await deleteLogoMapEntry(db, query);
+      await purgeCacheTags([MANIFEST_CACHE_TAG]);
+      return json(200, removed);
+    }
+
+    if (route === "/admin/students-roster/lookup") {
+      methodCheck(method, ["GET"]);
+      return json(200, await lookupRosterByName(db, query.name));
+    }
+
+    if (route === "/admin/students-roster") {
+      methodCheck(method, ["GET", "POST", "DELETE"]);
+      if (method === "GET") return json(200, await listStudentRoster(db, query));
+      if (method === "POST") {
+        const ct = (getHeader(event, "content-type") || "").toLowerCase();
+        if (ct.includes("multipart/form-data")) {
+          const { fields, files } = parseMultipart(event);
+          const upload = files.file;
+          if (!upload) throw new HttpError(400, "Missing file field in multipart upload");
+          const mode = String(fields.mode || "upsert").toLowerCase();
+          const report = await importStudentRoster(db, { buffer: upload.data, mode });
+          return json(200, report);
+        }
+        const body = parseJsonBody(event);
+        const mode = String(body.mode || "upsert").toLowerCase();
+        let csvText = typeof body.csv === "string" ? body.csv : null;
+        if (!csvText && Array.isArray(body.rows)) {
+          const escape = (v) => {
+            const str = v === null || v === undefined ? "" : String(v);
+            return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+          };
+          csvText = [
+            "Enrollment No,Name,Branch,Batch",
+            ...body.rows.map((r) => [r?.enrollment_no, r?.name, r?.branch, r?.batch].map(escape).join(",")),
+          ].join("\n");
+        }
+        if (!csvText) {
+          throw new ValidationError([{ field: "file", message: "Upload a CSV file, or send { csv } or { rows }" }]);
+        }
+        const report = await importStudentRoster(db, { csvText, mode });
+        return json(200, report);
+      }
+      await deleteStudentRoster(db, query);
       return noContent();
     }
 

@@ -12,9 +12,10 @@
   to = "/.netlify/functions/api/:splat"
   status = 200
 
-# Company logos live in Turso (the company_logos table), not in git and not in Netlify
-# Blobs. public/logos/manifest.json is still a static file (static files win over
-# redirects), so only the logo binaries reach the api function.
+# Company logos and the company -> file mapping both live in Turso (company_logos and
+# company_logo_map), not in git and not in Netlify Blobs. /logos/<file> serves the binary and
+# /logos/manifest.json serves the mapping, both from the api function. The static
+# public/logos/manifest.json is gone, so nothing shadows these routes.
 [[redirects]]
   from = "/logos/:file"
   to = "/.netlify/functions/api/logos/:file"

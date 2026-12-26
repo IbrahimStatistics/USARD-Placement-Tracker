@@ -5,6 +5,30 @@ let manifestCache = null;
 let manifestPromise = null;
 let fallbackInstalled = false;
 
+/** Where the company -> logo file mapping is served. It used to be a static file; the api
+ *  function answers it from the company_logo_map table now, same shape and same URL, so the
+ *  page still makes exactly one request for the whole grid. */
+export const LOGO_MANIFEST_URL = "/logos/manifest.json";
+const LOGO_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.(?:webp|png|svg|jpg)$/;
+
+/** Keep only usable entries, so a half-broken mapping can never render a bad image URL. */
+export function sanitizeLogoManifest(data) {
+  const out = {};
+  if (!data || typeof data !== "object" || Array.isArray(data)) return out;
+  for (const [company, file] of Object.entries(data)) {
+    const name = String(company || "").trim();
+    const value = typeof file === "string" ? file.trim() : "";
+    if (name && LOGO_FILE_RE.test(value)) out[name] = value;
+  }
+  return out;
+}
+
+/** Test hook: forget the cached mapping so a fresh fetch can be observed. */
+export function resetLogoManifestCache() {
+  manifestCache = null;
+  manifestPromise = null;
+}
+
 export function companyInitials(name) {
   const words = String(name || "")
     .split(/[^A-Za-z0-9]+/)
@@ -29,16 +53,22 @@ export function getLogoManifestSync() {
   return manifestCache;
 }
 
+/**
+ * Fetch the mapping once and cache it for the life of the page. If the request fails, the
+ * page keeps working with initials; the failure is not cached forever, so a later render
+ * retries instead of being stuck with an empty grid.
+ */
 export function loadLogoManifest() {
+  if (manifestCache) return Promise.resolve(manifestCache);
   if (manifestPromise) return manifestPromise;
-  manifestPromise = getJson("/logos/manifest.json")
+  manifestPromise = getJson(LOGO_MANIFEST_URL)
     .then((data) => {
-      manifestCache = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+      manifestCache = sanitizeLogoManifest(data);
       return manifestCache;
     })
     .catch(() => {
-      manifestCache = {};
-      return manifestCache;
+      manifestPromise = null;
+      return manifestCache || {};
     });
   return manifestPromise;
 }
@@ -79,7 +109,8 @@ export function companyLogoHtml(companyName, manifest = manifestCache, size = 28
     : px === 36
       ? "company-logo-plate company-logo-plate--tile"
       : "company-logo-plate";
-  const file = manifest && Object.prototype.hasOwnProperty.call(manifest, name) ? manifest[name] : "";
+  const mapped = manifest && Object.prototype.hasOwnProperty.call(manifest, name) ? manifest[name] : "";
+  const file = typeof mapped === "string" && LOGO_FILE_RE.test(mapped) ? mapped : "";
   if (file) {
     return `<span class="${plateClass}" aria-hidden="true"><img class="company-logo-img" src="/logos/${encodeURIComponent(file)}" data-company="${escapeHtml(name)}" alt="" width="${px}" height="${px}" loading="lazy" decoding="async"></span>`;
   }

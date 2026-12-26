@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { HttpError, ValidationError } from "./http.mjs";
 import { buildStudentKey, studentKeySql } from "./identity.mjs";
+import { matchRoster } from "./studentsRoster.mjs";
 import { isMissingCompensationToken, parseCompensation } from "./compensation.mjs";
 import {
   isValidBatch, normalizeBatch, normalizeBranch, normalizeEnrollmentDigits,
@@ -131,6 +132,48 @@ export function validateRawPlacementRow(raw, rowNum, opts, errors, errCounter, w
   };
 }
 
+/**
+ * Fill Enrollment No and Batch from the roster, and only from the roster. A row whose name
+ * matches exactly one roster entry gets the enrollment number and batch filled in; a name
+ * that matches nothing or more than one stays blank and is reported as unmatched or
+ * ambiguous, so the preview shows a human what was inferred before anything is committed.
+ * Fields the workbook already carries are never overwritten.
+ */
+export function applyRosterMatch(row, index) {
+  if (!index) return row;
+  const match = matchRoster(index, {
+    name: row.name,
+    enrollment_no: row.enrollment_no,
+    branch: row.branch,
+    batch: row.batch,
+  });
+  if (match.status === "matched") {
+    if (!row.enrollment_no && match.enrollment_no) row.enrollment_no = match.enrollment_no;
+    if (!row.batch && match.batch) row.batch = match.batch;
+    if (!row.branch && match.branch) row.branch = match.branch;
+    row.student_key = buildStudentKey(row.enrollment_no, row.name);
+  }
+  row.match_status = match.status;
+  row.match_source = match.source;
+  row.match_candidates = match.candidates;
+  row.match_note = match.status === "matched"
+    ? `Filled from roster by ${match.source === "name" ? "name" : "enrollment number"}`
+    : match.status === "ambiguous"
+      ? `Name matches ${match.candidates.length} roster entries; left blank`
+      : match.status === "unmatched"
+        ? "No roster match; enrollment and batch left blank"
+        : match.status === "not_in_roster"
+          ? "Enrollment number is not in the roster"
+          : "Enrollment number already on the roster";
+  return row;
+}
+
+function rosterCounts(rows) {
+  const counts = { matched: 0, given: 0, unmatched: 0, ambiguous: 0, not_in_roster: 0 };
+  for (const r of rows) if (r.match_status && counts[r.match_status] !== undefined) counts[r.match_status] += 1;
+  return counts;
+}
+
 function dupKey(r) {
   return `${r.student_key}|${r.company.trim().toLowerCase()}|${(r.role || "").trim().toLowerCase()}|${r.post_date ?? "\0NULL"}`;
 }
@@ -143,7 +186,7 @@ function summarizeGroups(rows, field) {
     .sort((a, b) => (a[field] === null ? 1 : b[field] === null ? -1 : String(b[field]).localeCompare(String(a[field]))));
 }
 
-async function finalizeImport({ db, totalRows, validRows, errors, errCounter, warnings, dryRun, duplicatesMode, forceFailAfterValidate }) {
+async function finalizeImport({ db, totalRows, validRows, errors, errCounter, warnings, dryRun, duplicatesMode, forceFailAfterValidate, rosterChecked = false }) {
   const existingRes = await db.execute(
     `SELECT id, ${studentKeySql()} AS sk, lower(trim(company)) AS co, lower(coalesce(trim(role),'')) AS ro, post_date FROM placements`
   );
@@ -167,8 +210,21 @@ async function finalizeImport({ db, totalRows, validRows, errors, errCounter, wa
       toInsert.push(r);
     }
   }
+  const counts = rosterChecked ? rosterCounts(validRows) : null;
   const report = {
     dry_run: Boolean(dryRun), duplicates_mode: duplicatesMode, message: "",
+    roster_checked: Boolean(rosterChecked),
+    roster_matched_rows: counts ? counts.matched : 0,
+    roster_given_rows: counts ? counts.given : 0,
+    roster_unmatched_rows: counts ? counts.unmatched : 0,
+    roster_ambiguous_rows: counts ? counts.ambiguous : 0,
+    roster_not_in_roster_rows: counts ? counts.not_in_roster : 0,
+    roster_unmatched: rosterChecked
+      ? validRows.filter((r) => r.match_status === "unmatched").map((r) => ({ row: r.row, name: r.name }))
+      : [],
+    roster_ambiguous: rosterChecked
+      ? validRows.filter((r) => r.match_status === "ambiguous").map((r) => ({ row: r.row, name: r.name, candidates: r.match_candidates }))
+      : [],
     total_rows: totalRows, valid_rows: validRows.length, invalid_rows: totalRows - validRows.length,
     duplicate_rows: duplicates.length, insertable_rows: toInsert.length, inserted_rows: 0,
     skipped_duplicate_rows: duplicatesMode === "skip" ? duplicates.length : 0,
@@ -179,9 +235,12 @@ async function finalizeImport({ db, totalRows, validRows, errors, errCounter, wa
     by_batch: summarizeGroups(validRows, "batch"), by_branch: summarizeGroups(validRows, "branch"),
   };
   if (dryRun) {
+    const rosterNote = rosterChecked
+      ? ` Roster: ${report.roster_matched_rows} filled, ${report.roster_unmatched_rows} unmatched, ${report.roster_ambiguous_rows} ambiguous.`
+      : "";
     report.message = errCounter.total > 0
       ? `Dry run found ${errCounter.total} error(s) across ${report.invalid_rows} row(s). Fix them before importing.`
-      : `Dry run complete: ${report.insertable_rows} row(s) ready to import, ${report.skipped_duplicate_rows} duplicate(s) skipped.`;
+      : `Dry run complete: ${report.insertable_rows} row(s) ready to import, ${report.skipped_duplicate_rows} duplicate(s) skipped.${rosterNote}`;
     return report;
   }
   if (errCounter.total > 0) {
@@ -203,11 +262,14 @@ async function finalizeImport({ db, totalRows, validRows, errors, errCounter, wa
     }
     report.inserted_rows = toInsert.length;
   }
-  report.message = `Imported ${report.inserted_rows} row(s); skipped ${report.skipped_duplicate_rows} duplicate(s).`;
+  const rosterNote = rosterChecked
+    ? ` Roster: ${report.roster_matched_rows} filled, ${report.roster_unmatched_rows} unmatched, ${report.roster_ambiguous_rows} ambiguous.`
+    : "";
+  report.message = `Imported ${report.inserted_rows} row(s); skipped ${report.skipped_duplicate_rows} duplicate(s).${rosterNote}`;
   return report;
 }
 
-export async function importWorkbookBuffer({ db, buffer, filename = "upload.xlsx", dryRun = true, duplicatesMode = "skip", forceFailAfterValidate = false }) {
+export async function importWorkbookBuffer({ db, buffer, filename = "upload.xlsx", dryRun = true, duplicatesMode = "skip", forceFailAfterValidate = false, rosterIndex = null }) {
   if (!String(filename).toLowerCase().endsWith(".xlsx")) throw new HttpError(415, "Only .xlsx Excel workbooks are accepted");
   if (!buffer || buffer.length === 0) throw new ValidationError([{ field: "file", message: "Uploaded file is empty" }]);
   if (buffer.length > MAX_BYTES) throw new HttpError(413, "Uploaded file exceeds the 10 MB limit");
@@ -236,9 +298,12 @@ export async function importWorkbookBuffer({ db, buffer, filename = "upload.xlsx
       { enrollment_no: g(1), name: g(2), branch: g(3), batch: g(4), company: g(5), role: g(6), expected_compensation: g(7), confidence: g(8), compensation_source: g(9), post_date: g(10), offer_type: hasOfferType ? g(11) : null },
       r, { hasOfferType, requireEnrollment: false, blankOfferTypeIsNull: false, allowIsoDate: false }, errors, errCounter, warnings
     );
-    if (parsed) validRows.push(parsed);
+    if (parsed) validRows.push(rosterIndex ? applyRosterMatch(parsed, rosterIndex) : parsed);
   }
-  return finalizeImport({ db, totalRows, validRows, errors, errCounter, warnings, dryRun, duplicatesMode, forceFailAfterValidate });
+  return finalizeImport({
+    db, totalRows, validRows, errors, errCounter, warnings, dryRun, duplicatesMode, forceFailAfterValidate,
+    rosterChecked: Boolean(rosterIndex),
+  });
 }
 
 export async function importJsonRows({ db, rows, dryRun = true }) {

@@ -82,6 +82,34 @@ export const SCHEMA_STATEMENTS = [
     CHECK (file GLOB '[a-z0-9]*')
   )`,
   `CREATE INDEX IF NOT EXISTS ix_company_logos_updated_at ON company_logos(updated_at)`,
+  // Company -> logo file mapping. This used to be public/logos/manifest.json, which needed a
+  // commit and a deploy for every new company. The table is the source of truth now and is
+  // served at /logos/manifest.json by the api function.
+  `CREATE TABLE IF NOT EXISTS company_logo_map (
+    company    TEXT PRIMARY KEY,
+    file       TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK (trim(company) <> ''),
+    CHECK (file GLOB '[a-z0-9]*')
+  )`,
+  `CREATE INDEX IF NOT EXISTS ix_company_logo_map_file       ON company_logo_map(file)`,
+  `CREATE INDEX IF NOT EXISTS ix_company_logo_map_updated_at ON company_logo_map(updated_at)`,
+  // Per-student roster. Batch/branch totals (roster_totals) only give the denominators for
+  // placement percentages; this table is what lets an import fill Enrollment No and Batch
+  // from a name instead of guessing them. Seeded from a CSV the admin uploads.
+  `CREATE TABLE IF NOT EXISTS students_roster (
+    enrollment_no TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    name_norm     TEXT NOT NULL,
+    branch        TEXT,
+    batch         TEXT,
+    updated_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK (trim(enrollment_no) <> ''),
+    CHECK (trim(name) <> ''),
+    CHECK (batch IS NULL OR batch GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]')
+  )`,
+  `CREATE INDEX IF NOT EXISTS ix_students_roster_name_norm    ON students_roster(name_norm)`,
+  `CREATE INDEX IF NOT EXISTS ix_students_roster_batch_branch ON students_roster(batch, branch)`,
   `CREATE TABLE IF NOT EXISTS agent_tokens (
     id            TEXT PRIMARY KEY,
     label         TEXT NOT NULL,

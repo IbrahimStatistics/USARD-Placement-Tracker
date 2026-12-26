@@ -3,6 +3,17 @@ import { escapeHtml, formatDash, formatDate } from "../format.js";
 import { openConfirmDialog } from "../components/dialog.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
 
+function matchLabel(row) {
+  switch (row.match_status) {
+    case "matched": return row.match_source === "enrollment" ? "Filled (enrollment)" : "Filled (name)";
+    case "given": return "In roster";
+    case "not_in_roster": return "Not in roster";
+    case "ambiguous": return `Ambiguous (${(row.match_candidates || []).length})`;
+    case "unmatched": return "Unmatched";
+    default: return "";
+  }
+}
+
 function renderStatsSummary(r) {
   const items = [
     ["Total rows", r.total_rows],
@@ -14,6 +25,13 @@ function renderStatsSummary(r) {
     ["Month-only dates", r.date_approximated_rows],
     ["Unparsed comp.", r.unparsed_compensation_rows],
   ];
+  if (r.roster_checked) {
+    items.push(
+      ["Roster filled", r.roster_matched_rows],
+      ["Unmatched", r.roster_unmatched_rows],
+      ["Ambiguous", r.roster_ambiguous_rows]
+    );
+  }
   return `<div class="summary-grid">${items.map(([k, v]) =>
     `<div class="summary-stat"><div class="field-label">${escapeHtml(k)}</div><div class="summary-stat-val num">${v}</div></div>`
   ).join("")}</div>`;
@@ -65,10 +83,25 @@ function renderPreviewTable(preview) {
     <td>${formatDash(p.role)}</td>
     <td class="col-num">${formatDash(p.compensation_raw)}</td>
     <td class="num">${formatDash(formatDate(p.post_date, p.date_is_approximate))}</td>
+    <td title="${escapeHtml(p.match_note || "")}">${escapeHtml(matchLabel(p))}</td>
   </tr>`).join("");
   return `<section class="panel" style="margin-top:var(--space-4)">
     <h3 class="sub-title" style="margin-bottom:var(--space-2)">Preview (first ${preview.length} valid rows)</h3>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Row</th><th>Enrollment</th><th>Name</th><th>Branch</th><th>Batch</th><th>Company</th><th>Role</th><th class="col-num">Comp.</th><th>Date</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Row</th><th>Enrollment</th><th>Name</th><th>Branch</th><th>Batch</th><th>Company</th><th>Role</th><th class="col-num">Comp.</th><th>Date</th><th>Roster match</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </section>`;
+}
+
+function renderRosterIssues(r) {
+  const unmatched = r.roster_unmatched || [];
+  const ambiguous = r.roster_ambiguous || [];
+  if (!r.roster_checked || (unmatched.length === 0 && ambiguous.length === 0)) return "";
+  const unmatchedRows = unmatched.map((u) => `<tr><td class="num">${u.row}</td><td>${escapeHtml(u.name)}</td><td>No roster entry has this name; Enrollment No and Batch stay blank.</td></tr>`).join("");
+  const ambiguousRows = ambiguous.map((a) => `<tr><td class="num">${a.row}</td><td>${escapeHtml(a.name)}</td><td>${(a.candidates || []).map((c) => `${escapeHtml(c.enrollment_no)}${c.batch ? ` (${escapeHtml(c.batch)})` : ""}`).join(", ")}</td></tr>`).join("");
+  return `<section class="panel" style="margin-top:var(--space-4)">
+    <h3 class="sub-title" style="margin-bottom:var(--space-2)">Roster: needs a human</h3>
+    <p class="muted" style="font-size:var(--text-sm);margin-bottom:var(--space-3)">These rows were not filled from the roster. Nothing is assumed for them: check the roster, or fill Enrollment No and Batch in the workbook and upload again.</p>
+    ${unmatched.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Row</th><th>Name</th><th>Why</th></tr></thead><tbody>${unmatchedRows}</tbody></table></div>` : ""}
+    ${ambiguous.length ? `<div class="table-wrap" style="margin-top:var(--space-3)"><table class="data-table"><thead><tr><th>Row</th><th>Name</th><th>Roster candidates</th></tr></thead><tbody>${ambiguousRows}</tbody></table></div>` : ""}
   </section>`;
 }
 
@@ -147,6 +180,7 @@ export function renderImportView(container) {
         <p style="margin-bottom:var(--space-3)"><strong>${escapeHtml(banner || report.message)}</strong></p>
         ${renderStatsSummary(report)}
       </section>
+      ${renderRosterIssues(report)}
       ${renderErrorsTable(report.errors, report.total_errors)}
       ${renderWarningsTable(report.warnings)}
       ${renderDuplicatesTable(report.duplicates)}

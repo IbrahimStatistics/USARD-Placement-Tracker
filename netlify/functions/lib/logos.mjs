@@ -6,10 +6,10 @@ import { queryAll, queryOne } from "./db.mjs";
  * they are not in Netlify Blobs: the site already depends on one database, so the logos
  * ride on the same connection and need no extra credential.
  *
- * public/logos/manifest.json (text, tracked in git) maps the exact company name the site
- * uses to a file name. GET /logos/<file> serves that file name from Turso with a one-year
- * immutable CDN cache, so the grid only ever pays for a function call the first time a logo
- * is requested.
+ * The company name -> file name mapping lives next to the binaries, in the company_logo_map
+ * table, and is served at /logos/manifest.json (see lib/logoMap.mjs). GET /logos/<file> serves
+ * the bytes from Turso with a one-year immutable CDN cache, so the grid only ever pays for a
+ * function call the first time a logo is requested.
  */
 export const LOGO_FILE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\.(?:webp|png|svg|jpg)$/;
 

@@ -186,7 +186,7 @@ The absence of a build step is deliberate: there is nothing to compile, no frame
 │           ├── stats/         # Statistics
 │           ├── auth/          # Authentication
 │           ├── csv/           # CSV utilities
-│           ├── roster/        # Student roster
+│           ├── roster/        # Roster totals and the student roster
 │           └── agent/         # Machine import functionality
 │
 ├── scripts/                   # Migration, seeding, reconciliation
@@ -354,17 +354,56 @@ Re-importing the same file identifies existing rows as duplicates rather than in
 - Delete records.
 - Export placement data.
 
-### 3. Roster
+### 3. Roster totals
 
 Maintains student totals by batch and branch.
 
 These figures act as denominators when calculating placement percentages.
 
-### 4. Announcements
+### 4. Student roster
+
+The per-student list, uploaded as a CSV from the admin page. Columns, exactly:
+
+| Column | Notes |
+| --- | --- |
+| `Enrollment No` | 9 to 11 digits; 9- and 10-digit values are left-padded with zeros to 11 |
+| `Name` | Student name as the college writes it |
+| `Branch` | Optional in practice, but keep the column |
+| `Batch` | `YYYY-YY`, e.g. `2023-27` |
+
+Header aliases are accepted (`Enrollment Number`, `Student Name`, `Programme`, `Passing Batch`).
+Two modes: **Add and update** (upsert, the default) and **Replace all** (clears the table first).
+
+The roster is what an import matches names against. For each row with a blank Enrollment No:
+
+- exactly one roster student with that name: Enrollment No, Batch and (if blank) Branch are filled in, and the preview marks the row `Filled (name)`;
+- no match: nothing is filled, and the preview marks the row `Unmatched`;
+- more than one match: nothing is filled, and the preview lists the candidates as `Ambiguous`.
+
+A row that already carries an Enrollment No keeps it; the roster only fills blanks, and a
+supplied number that is not on the roster is marked `Not in roster`. Nothing is ever assumed.
+
+`npm run seed` still seeds roster totals from `data/roster-totals.csv`; the student roster is
+only loaded through the admin upload, because it holds names and enrollment numbers.
+
+### 5. Company logos
+
+The company -> logo file mapping lives in Turso (`company_logo_map`), not in git. To add a
+logo for a new company:
+
+1. open **Logos** in the admin panel and upload the image (stored in `company_logos`);
+2. type the company name exactly as the site shows it and the file name, then save.
+
+`GET /logos/manifest.json` serves the mapping (same shape and URL as the old static file) and
+`GET /logos/<file>` serves the image. A company with no mapping shows its initials.
+The old static file is kept as `scripts/logo-manifest-seed.json` for the one-time seed
+(`npm run seed:logos`); re-running it never overwrites a mapping edited in the admin panel.
+
+### 6. Announcements
 
 Manage the entries displayed in the public placement timeline.
 
-### 5. Agent
+### 7. Agent
 
 - Create and revoke machine-import tokens.
 - View the import log.
@@ -410,7 +449,8 @@ They cannot:
 
 - Edit existing placements.
 - Delete placements.
-- Modify roster totals.
+- Modify roster totals or the student roster.
+- Modify logo mappings.
 - Modify announcements.
 
 Tokens are created and revoked through the admin panel. Only a hash of each token is stored.

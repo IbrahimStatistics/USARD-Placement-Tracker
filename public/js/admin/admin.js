@@ -4,6 +4,8 @@ import { themeIconMarkup } from "../components/header.js";
 import { renderImportView } from "./import.js";
 import { renderPlacementsView } from "./placements.js";
 import { renderRosterView } from "./roster.js";
+import { renderStudentsView } from "./students.js";
+import { renderLogoMapView } from "./logoMap.js";
 import { renderAnnouncementsView } from "./announcements.js";
 import { renderAgentView } from "./agent.js";
 
@@ -11,6 +13,8 @@ const TABS = [
   { id: "import", label: "Import", render: renderImportView },
   { id: "placements", label: "Placements", render: renderPlacementsView },
   { id: "roster", label: "Roster totals", render: renderRosterView },
+  { id: "students", label: "Student roster", render: renderStudentsView },
+  { id: "logos", label: "Logos", render: renderLogoMapView },
   { id: "announcements", label: "Announcements", render: renderAnnouncementsView },
   { id: "agent", label: "Agent imports", render: renderAgentView },
 ];

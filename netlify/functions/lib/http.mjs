@@ -50,7 +50,7 @@ export function applyPublicCache(res, route, method, query) {
   return { ...res, headers: { ...res.headers, ...PUBLIC_CACHE_HEADERS } };
 }
 
-export async function purgePlacementsCache() {
+export async function purgeCacheTags(tags = ["placements"]) {
   const token = process.env.NETLIFY_PURGE_TOKEN;
   const siteId = process.env.NETLIFY_SITE_ID;
   if (!token || !siteId) return { purged: false, reason: "unconfigured" };
@@ -61,12 +61,16 @@ export async function purgePlacementsCache() {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ site_id: siteId, cache_tags: ["placements"] }),
+      body: JSON.stringify({ site_id: siteId, cache_tags: tags }),
     });
     return { purged: res.ok, status: res.status };
   } catch {
     return { purged: false, reason: "network-error" };
   }
+}
+
+export async function purgePlacementsCache() {
+  return purgeCacheTags(["placements"]);
 }
 
 export function json(status, body, extraHeaders = {}) {

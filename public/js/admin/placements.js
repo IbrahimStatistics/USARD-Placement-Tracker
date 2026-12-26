@@ -102,6 +102,7 @@ export function renderPlacementsView(container) {
         <label class="checkbox-row"><input type="checkbox" name="date_is_approximate"${existing?.date_is_approximate ? " checked" : ""}> Month-only approximate date</label>
         <label class="checkbox-row"><input type="checkbox" name="needs_check"${existing?.needs_check ? " checked" : ""}> Needs check</label>
       </div>
+      <p id="pl-roster-hint" class="muted" style="font-size:var(--text-sm)" hidden></p>
       <p id="pl-form-err" class="text-2" role="alert" style="font-size:var(--text-sm)" hidden></p>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">${isEdit ? "Save changes" : "Create placement"}</button>
@@ -110,14 +111,49 @@ export function renderPlacementsView(container) {
     `;
 
     const offFormPills = wirePillGroups(body, (_name, val) => { offerTypeValue = val; });
+    let lookupTimer = null;
     const { close } = openDialog({
       title: isEdit ? `Edit #${existing.id}` : "Add placement",
       contentEl: body,
       triggerEl,
-      onClose: () => offFormPills(),
+      onClose: () => {
+        clearTimeout(lookupTimer);
+        offFormPills();
+      },
     });
     body.querySelector("[data-cancel]").addEventListener("click", close);
     const errEl = body.querySelector("#pl-form-err");
+    const hintEl = body.querySelector("#pl-roster-hint");
+
+    // Look the name up in the student roster and fill only what is still blank. A name that
+    // matches nothing, or more than one student, fills nothing: the form keeps the fields
+    // empty so the missing enrollment number is visible instead of assumed.
+    body.querySelector("#pl-name").addEventListener("input", () => {
+      clearTimeout(lookupTimer);
+      hintEl.hidden = true;
+      lookupTimer = setTimeout(async () => {
+        const name = body.querySelector("#pl-name").value.trim();
+        const enrEl = body.querySelector("#pl-enrollment_no");
+        if (name.length < 3 || enrEl.value.trim()) return;
+        try {
+          const res = await getJson("/api/admin/students-roster/lookup", { name });
+          if (res.status === "matched" && res.candidates?.length === 1) {
+            const hit = res.candidates[0];
+            enrEl.value = hit.enrollment_no || "";
+            const batchEl = body.querySelector("#pl-batch");
+            const branchEl = body.querySelector("#pl-branch");
+            if (!batchEl.value.trim() && hit.batch) batchEl.value = hit.batch;
+            if (!branchEl.value.trim() && hit.branch) branchEl.value = hit.branch;
+            hintEl.hidden = false;
+            hintEl.textContent = `Filled from the roster: ${hit.enrollment_no}${hit.batch ? `, ${hit.batch}` : ""}.`;
+          } else if (res.status === "ambiguous") {
+            hintEl.hidden = false;
+            hintEl.textContent = `This name matches ${res.candidates.length} roster entries (${res.candidates.map((c) => c.enrollment_no).join(", ")}). Pick the enrollment number yourself.`;
+          }
+        } catch { /* the roster lookup is a convenience; saving still works without it */ }
+      }, 350);
+    });
+
 
     body.addEventListener("submit", async (e) => {
       e.preventDefault();
