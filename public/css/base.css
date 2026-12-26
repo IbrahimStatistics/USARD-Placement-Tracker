@@ -9,6 +9,7 @@ html {
   color: var(--text);
   background-color: var(--page);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -87,9 +88,27 @@ button, input, textarea {
   color: inherit;
 }
 
+/* ---- Interactive state system -------------------------------------------
+   One focus treatment for every control. The ring is drawn with outline so it
+   follows each element's own border-radius, and the native UA ring, the native
+   tap highlight and the click-time outline are removed so nothing falls back
+   to a square. Controls that sit inside a clipping or full-bleed context
+   (header tabs, filter chips, table rows, plain student rows) switch to the
+   inset ring, which their scroll container cannot clip. */
+
+:focus {
+  outline: none;
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Links have no box of their own, so the ring gets a small radius to keep it
+   off the glyphs instead of drawing a hard rectangle around them. */
+a {
+  border-radius: var(--focus-ring-radius-text);
 }
 
 [hidden] {
@@ -358,6 +377,7 @@ html.theme-transition .pill {
   align-items: center;
   min-height: var(--control-h);
   white-space: nowrap;
+  border-radius: var(--radius-control);
 }
 
 .brand:hover {
@@ -425,6 +445,17 @@ html.theme-transition .pill {
   background: transparent;
   color: var(--accent-ink);
   font-weight: 600;
+}
+
+/* The header nav scrolls horizontally on narrow screens, which clips an
+   outset ring into a rectangle. The tabs use the inset ring instead, and the
+   current tab switches it to the ink colour so it reads on the accent pill. */
+.nav-link:focus-visible {
+  outline-offset: var(--focus-ring-inset);
+}
+
+.nav-link[aria-current="page"]:focus-visible {
+  outline-color: var(--accent-ink);
 }
 
 .site-footer {

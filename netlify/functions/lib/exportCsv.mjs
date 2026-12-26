@@ -1,6 +1,7 @@
 import { queryAll, queryOne } from "./db.mjs";
 import { HttpError, csvResponse, formatDateForCsv, todayIsoDate } from "./http.mjs";
-import { buildStudentsCte } from "./students.mjs";
+import { buildStudentsCte, searchStudentRows } from "./students.mjs";
+import { normalizeFilter } from "./normalize.mjs";
 
 const PUBLIC_HEADERS = [
   "enrollment_no", "name", "branch", "batch", "company", "role",
@@ -17,7 +18,28 @@ const ADMIN_HEADERS = [
 
 const PUBLIC_CAP = 5000;
 
+function publicRowCells(r) {
+  return [
+    r.enrollment_no, r.name, r.branch, r.batch, r.company, r.role,
+    r.compensation_raw, r.comp_min_lpa, r.comp_max_lpa, r.comp_period,
+    r.confidence, r.offer_type, formatDateForCsv(r.post_date), r.total_offers, r.student_key,
+  ];
+}
+
 export async function exportStudentsCsv(db, query = {}) {
+  // Export exactly what the list shows: when a search is active, use the same fuzzy match
+  // and relevance order instead of the old strict LIKE.
+  if (normalizeFilter(query.q)) {
+    const { rows } = await searchStudentRows(db, query);
+    if (rows.length > PUBLIC_CAP) {
+      throw new HttpError(
+        422,
+        `${rows.length} rows match. Narrow the filters to export ${PUBLIC_CAP} or fewer.`
+      );
+    }
+    return csvResponse(`placement-students-${todayIsoDate()}.csv`, PUBLIC_HEADERS, rows.map(publicRowCells));
+  }
+
   const { cte, args, orderBy } = buildStudentsCte(query);
   const countRow = await queryOne(db, `${cte} SELECT COUNT(*) AS total FROM ranked WHERE rn = 1`, args);
   const total = Number(countRow?.total || 0);
@@ -36,11 +58,7 @@ export async function exportStudentsCsv(db, query = {}) {
      FROM ranked WHERE rn = 1 ORDER BY ${orderBy}`,
     args
   );
-  const data = rows.map((r) => [
-    r.enrollment_no, r.name, r.branch, r.batch, r.company, r.role,
-    r.compensation_raw, r.comp_min_lpa, r.comp_max_lpa, r.comp_period,
-    r.confidence, r.offer_type, formatDateForCsv(r.post_date), r.total_offers, r.student_key,
-  ]);
+  const data = rows.map(publicRowCells);
   return csvResponse(`placement-students-${todayIsoDate()}.csv`, PUBLIC_HEADERS, data);
 }
 

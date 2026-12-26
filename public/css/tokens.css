@@ -48,6 +48,15 @@
   --radius-panel: 16px;
   --radius-control: 10px;
   --radius-pill: 999px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-inset: -2px;
+  --focus-ring-radius-text: 4px;
+  --focus-glow-width: 3px;
+  --selected-bg: var(--accent);
+  --selected-ink: var(--accent-ink);
+  --selected-border: var(--accent);
+  --selected-soft: var(--accent-soft);
   --blur-panel: 16px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-1: 140ms;
@@ -85,6 +94,9 @@
   --accent: #0F766E;
   --accent-ink: #FFFFFF;
   --accent-text: #0F766E;
+  --accent-strong: #0B5C56;
+  --focus-ring: var(--accent-strong);
+  --focus-glow: rgba(15, 118, 110, 0.26);
   --accent-soft: rgba(15, 118, 110, 0.10);
   --row-hover: rgba(15, 118, 110, 0.05);
   --backdrop: rgba(18, 22, 27, 0.36);
@@ -110,6 +122,9 @@
   --accent: #0F766E;
   --accent-ink: #FFFFFF;
   --accent-text: #E9EBEE;
+  --accent-strong: #2DD4BF;
+  --focus-ring: var(--accent-strong);
+  --focus-glow: rgba(45, 212, 191, 0.30);
   --accent-soft: rgba(15, 118, 110, 0.22);
   --row-hover: rgba(255, 255, 255, 0.04);
   --backdrop: rgba(0, 0, 0, 0.56);

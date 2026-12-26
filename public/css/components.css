@@ -91,6 +91,7 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  border-radius: var(--focus-ring-radius-text);
 }
 
 .link-btn:hover {
@@ -134,9 +135,51 @@
 }
 
 .pill-btn[aria-pressed="true"], .pill-btn.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--selected-ink);
+}
+
+/* ---- Focus: boxed controls ----------------------------------------------
+   A control that already has a border never gets a second line beside it: the
+   border takes the ring colour and a soft glow replaces the outline. */
+.btn:focus-visible,
+.page-btn:focus-visible,
+.combo-trigger:focus-visible,
+.combo-search:focus-visible,
+.input:focus-visible,
+.textarea:focus-visible,
+select:focus-visible,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
+.company-tile:focus-visible,
+.newest-item:focus-visible,
+.company-student-row:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 var(--focus-glow-width) var(--focus-glow);
+}
+
+/* Pills and chips scroll inside .pill-group-scroll, which clips an outer glow
+   on narrow screens, so theirs is drawn just inside the pill. */
+.pill-btn:focus-visible,
+.chip-btn:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: inset 0 0 0 var(--focus-glow-width) var(--focus-glow);
+}
+
+/* ---- Focus: filled controls ---------------------------------------------
+   On an accent-filled control the indicator switches to the ink colour, so it
+   stays readable on the fill and still reads as focused rather than selected. */
+.btn-primary:focus-visible,
+.mobile-filter-fab:focus-visible,
+.page-btn[aria-current="page"]:focus-visible,
+.pill-btn[aria-pressed="true"]:focus-visible,
+.pill-btn.is-active:focus-visible,
+.chip-btn[aria-pressed="true"]:focus-visible {
+  outline: none;
+  border-color: var(--selected-ink);
+  box-shadow: inset 0 0 0 2px var(--selected-ink);
 }
 
 .badge-soft {
@@ -166,6 +209,11 @@
   background: var(--panel-solid);
   color: var(--text);
   font-size: var(--text-base);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
 }
 
 .pill-group {
@@ -233,9 +281,9 @@
 }
 
 .chip-btn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--selected-ink);
   font-weight: 600;
 }
 
@@ -379,8 +427,12 @@
   background: var(--accent-soft);
 }
 
+.combo-option[aria-selected="true"] {
+  background: var(--selected-soft);
+}
+
 .combo-option[aria-selected="true"] .combo-option-name {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .combo-option-name {
@@ -476,6 +528,13 @@
   background: var(--row-hover);
 }
 
+/* Rows are focusable and live inside .table-wrap, which clips; the inset ring
+   follows the row's own rectangle without being cut off. */
+.data-table tbody tr:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-inset);
+}
+
 .data-table .col-num {
   text-align: right;
   white-space: nowrap;
@@ -490,6 +549,7 @@
   min-height: 36px;
   padding: 0;
   border: 0;
+  border-radius: var(--focus-ring-radius-text);
   background: transparent;
   color: inherit;
   font-size: var(--text-xs);
@@ -524,7 +584,7 @@ th[aria-sort="descending"] .sort-indicator {
 
 th[aria-sort="ascending"] .sort-indicator,
 th[aria-sort="descending"] .sort-indicator {
-  color: var(--text);
+  color: var(--accent-strong);
 }
 
 .skeleton-line {
@@ -599,12 +659,28 @@ th[aria-sort="descending"] .sort-indicator {
   color: var(--text-2);
   font-size: var(--text-sm);
   cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .page-btn:hover:not(:disabled) {
+    background: var(--row-hover);
+    border-color: var(--text-3);
+    color: var(--text);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-hover);
+  }
+}
+
+.page-btn:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: 120ms;
 }
 
 .page-btn[aria-current="page"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--selected-ink);
   font-weight: 600;
 }
 

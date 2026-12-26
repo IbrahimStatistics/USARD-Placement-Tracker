@@ -2,6 +2,7 @@ import { queryAll, queryOne } from "./db.mjs";
 import { HttpError, ValidationError, clampPagination } from "./http.mjs";
 import { normalizedNameSql, parseStudentKey, studentKeySql } from "./identity.mjs";
 import { escapeLike, normalizeFilter } from "./normalize.mjs";
+import { rankStudentRows } from "./search.mjs";
 
 const SORT_EXPRS = {
   name: "lower(trim(name))",
@@ -17,6 +18,14 @@ const SORT_EXPRS = {
 
 const NULLABLE_SORTS = new Set(["enrollment_no", "branch", "batch", "role", "package", "post_date"]);
 
+// The search box allows up to 120 characters; both the SQL path and the fuzzy path
+// enforce it so the API contract does not depend on which one runs.
+export function validateSearchQuery(q) {
+  if (q && q.length > 120) {
+    throw new ValidationError([{ field: "q", message: "Search query must be 120 characters or fewer" }]);
+  }
+}
+
 function buildFilterWhere(query) {
   const conds = [];
   const args = [];
@@ -27,9 +36,7 @@ function buildFilterWhere(query) {
   const offerType = normalizeFilter(query.offer_type);
   const q = normalizeFilter(query.q);
 
-  if (q && q.length > 120) {
-    throw new ValidationError([{ field: "q", message: "Search query must be 120 characters or fewer" }]);
-  }
+  validateSearchQuery(q);
   if (batch) { conds.push("p.batch = ?"); args.push(batch); }
   if (branch) { conds.push("p.branch = ?"); args.push(branch); }
   if (company) { conds.push("lower(trim(p.company)) = lower(trim(?))"); args.push(company); }
@@ -86,6 +93,30 @@ export function buildStudentsCte(query) {
   return { cte, args, orderBy: buildOrderBy(query) };
 }
 
+const RANKED_COLUMNS = `student_key, enrollment_no, name, branch, batch, company, role,
+  compensation_raw, comp_min_lpa, comp_max_lpa, comp_period, confidence,
+  compensation_source, offer_type, post_date, date_is_approximate, needs_check,
+  total_offers, placement_id, rn`;
+
+// Upper bound on the placement rows one search scores in memory. The archive holds a few
+// hundred rows; this only stops a pathological filter from pulling an unbounded set.
+const SEARCH_SCAN_LIMIT = 20000;
+
+// Search path for a non-empty q: apply every non-search filter in SQL as before, then score
+// the candidate rows in JS so partial words, word order and small typos match. Returns the
+// chosen row per student in relevance order, plus the counts the list and CSV responses use.
+export async function searchStudentRows(db, query = {}) {
+  const q = normalizeFilter(query.q);
+  validateSearchQuery(q);
+  const { cte, args, orderBy } = buildStudentsCte({ ...query, q: "" });
+  const rows = await queryAll(
+    db,
+    `${cte} SELECT ${RANKED_COLUMNS} FROM ranked ORDER BY ${orderBy} LIMIT ${SEARCH_SCAN_LIMIT}`,
+    args
+  );
+  return rankStudentRows(rows, q);
+}
+
 function mapStudentRow(r) {
   return {
     student_key: r.student_key,
@@ -112,6 +143,17 @@ function mapStudentRow(r) {
 
 export async function listStudents(db, query = {}) {
   const { limit, offset } = clampPagination(query);
+  if (normalizeFilter(query.q)) {
+    const { rows, totalStudents, totalOffers } = await searchStudentRows(db, query);
+    return {
+      items: rows.slice(offset, offset + limit).map(mapStudentRow),
+      total: totalStudents,
+      total_students: totalStudents,
+      total_offers: totalOffers,
+      limit,
+      offset,
+    };
+  }
   const { cte, args, orderBy } = buildStudentsCte(query);
   const [countRow, rows] = await Promise.all([
     queryOne(

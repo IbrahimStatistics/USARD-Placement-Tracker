@@ -149,7 +149,7 @@
 }
 
 .chart-mark:focus-visible .chart-mark-hit {
-  stroke: var(--accent);
+  stroke: var(--focus-ring);
   stroke-width: 2;
 }
 
