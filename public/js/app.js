@@ -21,6 +21,14 @@ export function getCurrentTheme() {
 
 export function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
+  syncFavicon(theme);
+}
+
+function syncFavicon(theme) {
+  const link = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
+  if (!link) return;
+  const href = theme === "dark" ? "/favicon-dark.svg" : "/favicon-light.svg";
+  if (link.getAttribute("href") !== href) link.setAttribute("href", href);
 }
 
 let themeTimer = 0;
