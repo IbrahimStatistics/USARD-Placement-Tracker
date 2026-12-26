@@ -48,6 +48,8 @@ export function toggleTheme() {
 
 if (!getSavedTheme()) {
   applyTheme(mediaQuery.matches ? "dark" : "light");
+} else {
+  syncFavicon(getCurrentTheme());
 }
 mediaQuery.addEventListener("change", (event) => {
   if (!getSavedTheme()) {
