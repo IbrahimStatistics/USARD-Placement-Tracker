@@ -10,6 +10,11 @@ html {
   background-color: var(--page);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  /* Clip sideways overflow at the root rather than hiding it on the body.
+     `clip` is not a scroll container, so the sticky header still works and no
+     gesture can drag the page sideways; `hidden` on the body turned the body
+     into a scroller, which broke `position: sticky` on the header. */
+  overflow-x: clip;
 }
 
 body {
@@ -17,7 +22,13 @@ body {
   min-height: 100vh;
   color: var(--text);
   background-color: var(--page);
-  overflow-x: hidden;
+}
+
+/* The tab-swipe animation slides <main> 24px sideways for 220ms. Without this
+   the document widens by those 24px on every tab change, which is a sideways
+   scrollable area for a touch gesture to grab. */
+#app {
+  overflow-x: clip;
 }
 
 .ambient-wash {
@@ -197,6 +208,13 @@ a {
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.3;
+}
+
+/* The header is mounted into this slot, and a sticky element can only travel
+   inside its parent's box. The slot is exactly as tall as the header, so give
+   it no box at all and let the header stick to the page. */
+.site-header-slot {
+  display: contents;
 }
 
 .site-header {
@@ -398,6 +416,9 @@ html.theme-transition .pill {
   align-items: center;
   gap: var(--space-1);
   overflow-x: auto;
+  /* Once the tabs reach their end the gesture would otherwise chain out of
+     this strip and drag the page itself. */
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   padding-bottom: 2px;
 }

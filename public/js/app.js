@@ -1,6 +1,8 @@
 import { createRouter } from "./router.js";
 import { renderHeader } from "./components/header.js";
 import { attachSwipeNavigation } from "./components/swipe.js";
+import { prefetchGet } from "./api.js";
+import { readState } from "./state.js";
 import { prefersReducedMotion } from "./components/motion.js";
 
 const THEME_KEY = "usard-theme";
@@ -72,6 +74,7 @@ skipLink.href = "#main-content";
 skipLink.textContent = "Skip to content";
 
 const headerSlot = document.createElement("div");
+headerSlot.className = "site-header-slot";
 const mainEl = document.createElement("main");
 mainEl.id = "main-content";
 mainEl.className = "container page-main";
@@ -102,6 +105,39 @@ function mountHeader(routeName) {
   });
 }
 
+// Every tab asks the API for its own data on the way in, so a switch waited on the
+// network even for a tab opened a moment earlier. Once the page is idle, read the
+// other tabs' default views into the cache so switching paints from memory.
+const warmedFilters = new Set();
+
+function warmTabData() {
+  const state = readState(window.location.search);
+  const key = `${state.batch}|${state.branch}`;
+  if (warmedFilters.has(key)) return;
+  warmedFilters.add(key);
+  const run = () => {
+    const { batch, branch } = state;
+    prefetchGet("/api/meta");
+    prefetchGet("/api/stats", { batch, branch });
+    prefetchGet("/api/batches", { branch });
+    prefetchGet("/api/breakdown", { batch, branch });
+    prefetchGet("/api/students", { batch, sort: "post_date", dir: "desc", limit: 25, offset: 0 });
+    prefetchGet("/api/companies", { batch, sort: "offers_count", dir: "desc", limit: 25, offset: 0 });
+    prefetchGet("/api/timeline", { batch, branch });
+  };
+  // Let the page's own requests land first: on a slow connection they would
+  // otherwise queue behind these.
+  const later = () => {
+    const go = () => {
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 2500 });
+      else run();
+    };
+    window.setTimeout(go, 1200);
+  };
+  if (document.readyState === "complete") later();
+  else window.addEventListener("load", later, { once: true });
+}
+
 const router = createRouter({
   async onRoute(route, renderFn) {
     mountHeader(route.name);
@@ -113,7 +149,9 @@ const router = createRouter({
         onToggleTheme: toggleTheme,
       });
     }
-    return renderFn(mainEl, route.params);
+    const cleanup = await renderFn(mainEl, route.params);
+    warmTabData();
+    return cleanup;
   },
 });
 

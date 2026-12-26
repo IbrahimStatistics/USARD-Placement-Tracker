@@ -71,10 +71,39 @@ async function handleFailure(res, isAuthScoped) {
   throw new ApiError(res.status, detail, payload);
 }
 
+// Public reads are the same answer for a few minutes, and the tabs re-ask for them
+// every time you switch. Keeping the answers here turns a tab switch from a network
+// round trip into a memory read.
+const GET_CACHE_TTL = 5 * 60 * 1000;
+const getCache = new Map();
+const inflightGets = new Map();
+
+function cloneData(data) {
+  return typeof structuredClone === "function" ? structuredClone(data) : data;
+}
+
+export function clearGetCache() {
+  getCache.clear();
+  inflightGets.clear();
+}
+
 async function request(method, path, { params, body, formData, blob = false, signal } = {}) {
   const isAdminPage = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
   const reqParams = method === "GET" && isAdminPage ? { ...params, fresh: "1" } : params;
   const url = buildUrl(path, reqParams);
+
+  const cacheable = method === "GET" && !blob && path.startsWith("/api/") && !path.startsWith("/api/admin/");
+  if (cacheable) {
+    const hit = getCache.get(url);
+    if (hit) {
+      if (Date.now() - hit.at <= GET_CACHE_TTL) return cloneData(hit.data);
+      getCache.delete(url);
+    }
+    // Two pages asking for the same thing at once share one request.
+    const pending = signal ? null : inflightGets.get(url);
+    if (pending) return pending.then(cloneData);
+  }
+
   const headers = body !== undefined ? { "Content-Type": "application/json" } : {};
   const init = {
     method,
@@ -84,22 +113,40 @@ async function request(method, path, { params, body, formData, blob = false, sig
   if (formData) init.body = formData;
   else if (body !== undefined) init.body = JSON.stringify(body);
 
-  let res;
-  try {
-    res = await fetch(url, init);
-  } catch (err) {
-    if (err?.name === "AbortError") throw err;
-    throw new ApiError(0, "Network error. Check your connection and try again.");
-  }
+  const run = async () => {
+    let res;
+    try {
+      res = await fetch(url, init);
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      throw new ApiError(0, "Network error. Check your connection and try again.");
+    }
 
-  const isAuthScoped = path.startsWith("/api/admin/") && path !== "/api/admin/login";
-  if (!res.ok) await handleFailure(res, isAuthScoped);
-  if (res.status === 204) return null;
-  if (blob) return { blob: await res.blob(), disposition: res.headers.get("content-disposition") || "" };
-  return res.json();
+    const isAuthScoped = path.startsWith("/api/admin/") && path !== "/api/admin/login";
+    if (!res.ok) await handleFailure(res, isAuthScoped);
+    if (res.status === 204) return null;
+    if (blob) return { blob: await res.blob(), disposition: res.headers.get("content-disposition") || "" };
+    return res.json();
+  };
+
+  if (!cacheable) return run();
+
+  const pending = run().then((data) => {
+    getCache.set(url, { at: Date.now(), data });
+    return data;
+  });
+  if (!signal) {
+    inflightGets.set(url, pending);
+    const drop = () => inflightGets.delete(url);
+    pending.then(drop, drop);
+  }
+  return pending.then(cloneData);
 }
 
 export const getJson = (path, params, signal) => request("GET", path, { params, signal });
+
+// Fire-and-forget read that only exists to leave the answer in the cache.
+export const prefetchGet = (path, params) => request("GET", path, { params }).catch(() => null);
 export const getBlob = (path, params) => request("GET", path, { params, blob: true });
 export const postJson = (path, body) => request("POST", path, { body });
 export const patchJson = (path, body) => request("PATCH", path, { body });
