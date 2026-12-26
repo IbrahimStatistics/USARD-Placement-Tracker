@@ -289,6 +289,22 @@ input[type="radio"] {
   font-weight: 600;
 }
 
+/* A sheet has the height to wrap, so its pill rows wrap instead of scrolling sideways.
+   The scroll mask clips a chip mid-way and draws its corner on a masked layer, which is
+   what makes a chip in a sheet read as a different shape from the same chip on the page.
+   Inside a sheet the row is laid out exactly as the page lays it out at desktop width. */
+.dialog-body .pill-group-scroll {
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+  padding-right: 0;
+}
+
+.dialog-body .pill-group-row {
+  flex-wrap: wrap;
+  width: auto;
+}
+
 .combo {
   position: relative;
   display: flex;

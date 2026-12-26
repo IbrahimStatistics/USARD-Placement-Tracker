@@ -1,5 +1,7 @@
 import { isProgressActive, prefersReducedMotion } from "./motion.js";
 
+export const SHEET_DISMISS_PX = 96;
+
 export const SWIPE_DESTINATIONS = [
   { name: "overview", href: "/" },
   { name: "students", href: "/students" },
@@ -32,6 +34,84 @@ export function evaluateSwipe(
   }
   if (currentIndex <= 0) return { action: "ignore", reason: "start" };
   return { action: "navigate", direction: "prev", targetIndex: currentIndex - 1, target: SWIPE_DESTINATIONS[currentIndex - 1] };
+}
+
+/** A sheet drag is a mostly vertical pull downwards. Anything else is left to the page. */
+export function evaluateSheetDrag(start, move, { ratio = 1.2 } = {}) {
+  const dy = move.y - start.y;
+  const dx = move.x - start.x;
+  if (!Number.isFinite(dy) || dy <= 0) return { action: "ignore", reason: "up" };
+  if (Math.abs(dx) > dy * ratio) return { action: "ignore", reason: "horizontal" };
+  return { action: "drag", dy };
+}
+
+/** Past a quarter of the sheet, or a plain 96px, letting go dismisses it. */
+export function shouldDismissSheet(dy, surfaceHeight, { minPx = SHEET_DISMISS_PX, fraction = 0.25 } = {}) {
+  if (!Number.isFinite(dy) || dy <= 0) return false;
+  const height = Number.isFinite(surfaceHeight) && surfaceHeight > 0 ? surfaceHeight : 0;
+  return dy >= Math.max(minPx, height * fraction);
+}
+
+/** A drag that starts on a control is that control's, not the sheet's. */
+export function isSheetControl(target) {
+  return Boolean(target && target.closest && target.closest("a, button, input, select, textarea, label, [role='button']"));
+}
+
+/**
+ * Follow the finger as a sheet is pulled down and dismiss it past the threshold, or let it
+ * spring back. The body only starts a drag from its top, so a scroll is never stolen.
+ */
+export function attachSheetDrag(surfaceEl, { onDismiss, scrollEl = null } = {}) {
+  let start = null;
+  let dy = 0;
+
+  function onStart(e) {
+    start = null;
+    if (!e.touches || e.touches.length !== 1) return;
+    if (isSheetControl(e.target)) return;
+    if (scrollEl && scrollEl.scrollTop > 0) return;
+    const t = e.touches[0];
+    start = { x: t.clientX, y: t.clientY };
+    dy = 0;
+  }
+
+  function onMove(e) {
+    if (!start || !e.touches || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const result = evaluateSheetDrag(start, { x: t.clientX, y: t.clientY });
+    if (result.action !== "drag") return;
+    dy = result.dy;
+    surfaceEl.style.transition = "none";
+    surfaceEl.style.transform = `translate3d(0, ${dy}px, 0)`;
+    if (e.cancelable) e.preventDefault();
+  }
+
+  function onEnd() {
+    if (!start) return;
+    const dragged = dy;
+    start = null;
+    dy = 0;
+    surfaceEl.style.transition = "";
+    if (shouldDismissSheet(dragged, surfaceEl.getBoundingClientRect().height)) {
+      surfaceEl.style.transform = "translate3d(0, 100%, 0)";
+      surfaceEl.style.opacity = "0";
+      if (typeof onDismiss === "function") onDismiss();
+      return;
+    }
+    surfaceEl.style.transform = "";
+  }
+
+  surfaceEl.addEventListener("touchstart", onStart, { passive: true });
+  surfaceEl.addEventListener("touchmove", onMove, { passive: false });
+  surfaceEl.addEventListener("touchend", onEnd);
+  surfaceEl.addEventListener("touchcancel", onEnd);
+
+  return () => {
+    surfaceEl.removeEventListener("touchstart", onStart);
+    surfaceEl.removeEventListener("touchmove", onMove);
+    surfaceEl.removeEventListener("touchend", onEnd);
+    surfaceEl.removeEventListener("touchcancel", onEnd);
+  };
 }
 
 export function isInsideHorizontalScroller(target, stopEl) {

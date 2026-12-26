@@ -265,6 +265,18 @@
   gap: var(--space-2);
 }
 
+/* In a student's popup the company name is a link to that company, and the logo sits beside
+   it. .company-name-row already carries the logo/name layout the tables use. */
+.offer-item .company-link {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.offer-item .company-link-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .offer-meta {
   display: flex;
   flex-wrap: wrap;

@@ -1,6 +1,8 @@
 import { getJson } from "../api.js";
 import { escapeHtml, formatDash, formatDate } from "../format.js";
+import { companyLogoHtml, loadLogoManifest } from "./logos.js";
 import { prefersReducedMotion } from "./motion.js";
+import { attachSheetDrag } from "./swipe.js";
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 const dialogStack = [];
@@ -34,7 +36,7 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
   surface.appendChild(bodyWrap);
   backdrop.appendChild(surface);
 
-  dialogStack.push(surface);
+  dialogStack.push({ surface, close });
   backdrop.style.zIndex = String(60 + dialogStack.length * 2);
   document.body.appendChild(backdrop);
   if (!prefersReducedMotion()) {
@@ -58,13 +60,15 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
 
   const closeBtn = head.querySelector("[data-dialog-close]");
 
+  let detachDrag = null;
   let closed = false;
   function close() {
     if (closed) return;
     closed = true;
-    const idx = dialogStack.indexOf(surface);
+    const idx = dialogStack.findIndex((entry) => entry.surface === surface);
     if (idx !== -1) dialogStack.splice(idx, 1);
     document.removeEventListener("keydown", onKeyDown);
+    if (typeof detachDrag === "function") detachDrag();
     if (typeof onClose === "function") onClose();
     const finish = () => {
       backdrop.remove();
@@ -82,7 +86,8 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
   }
 
   function onKeyDown(e) {
-    if (dialogStack[dialogStack.length - 1] !== surface) return;
+    const top = dialogStack[dialogStack.length - 1];
+    if (!top || top.surface !== surface) return;
     if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -105,12 +110,27 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
 
   closeBtn.addEventListener("click", close);
   backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+  // Every sheet on the site can be pulled down to dismiss it. A drag that starts on a
+  // control, or while the body is already scrolled, belongs to that control or that scroll.
+  detachDrag = attachSheetDrag(surface, { scrollEl: bodyWrap, onDismiss: close });
   document.addEventListener("keydown", onKeyDown);
   window.setTimeout(() => {
     if (!closed) closeBtn.focus();
   }, 0);
 
   return { close, surface, setTitle: (t) => { surface.querySelector(`#${titleId}`).textContent = t; } };
+}
+
+/** Close every open sheet, topmost first. Following a company out of a student's popup
+ *  has to take the student, and any company sheet underneath it, with it. */
+export function closeAllDialogs() {
+  for (const entry of [...dialogStack].reverse()) {
+    try {
+      entry.close();
+    } catch {
+      /* one sheet failing to close must not strand the rest */
+    }
+  }
 }
 
 export function openConfirmDialog({ title, message, confirmLabel = "Confirm", triggerEl = null }) {
@@ -138,16 +158,19 @@ export function openStudentDialog(studentKey, triggerEl = null) {
   body.innerHTML = `<div class="skeleton-card" aria-hidden="true"></div>`;
   const dlg = openDialog({ title: "Loading student…", contentEl: body, triggerEl });
 
-  getJson("/api/student", { key: studentKey })
-    .then((data) => {
+  // The logo map is one small cached request; asking for it alongside the student keeps the
+  // popup from painting initials first and swapping them for a logo a moment later.
+  Promise.all([getJson("/api/student", { key: studentKey }), loadLogoManifest()])
+    .then(([data, logoManifest]) => {
       dlg.setTitle(data.name);
       const offersHtml = data.offers.map((o) => {
         const dt = formatDate(o.post_date, o.date_is_approximate);
         const typeBadge = o.offer_type ? `<span class="badge">${escapeHtml(o.offer_type)}</span>` : "";
         const periodText = o.comp_period && o.comp_period !== "unknown" ? `<span>Period: ${escapeHtml(o.comp_period)}</span>` : "";
+        const companyHref = `/companies?company=${encodeURIComponent(o.company)}`;
         return `<article class="offer-item">
           <div class="record-card-top">
-            <strong>${escapeHtml(o.company)}</strong>
+            <a class="company-name-row company-link" href="${escapeHtml(companyHref)}">${companyLogoHtml(o.company, logoManifest)}<strong class="company-link-text">${escapeHtml(o.company)}</strong></a>
             ${typeBadge}
           </div>
           <div class="offer-meta">
@@ -168,6 +191,11 @@ export function openStudentDialog(studentKey, triggerEl = null) {
         </div>
         <div class="card-list" style="margin-top: var(--space-3)">${offersHtml}</div>
       `;
+      // Following a company closes the student first, so the page that opens is not left
+      // sitting behind a popup about a different record.
+      for (const link of body.querySelectorAll(".company-link")) {
+        link.addEventListener("click", () => closeAllDialogs());
+      }
     })
     .catch((err) => {
       dlg.setTitle("Could not load student");
