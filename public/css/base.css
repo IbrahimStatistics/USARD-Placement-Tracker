@@ -116,6 +116,16 @@ button, input, textarea {
   outline-offset: var(--focus-ring-offset);
 }
 
+/* Focus a script moves for announcement is not a keyboard target. After a swipe
+   the page heading takes focus so a screen reader reads the new page, and that
+   must not draw the ring. Nothing with tabindex="-1" can be reached by keyboard,
+   so this covers the heading on every route and any other container focused the
+   same way. */
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Links have no box of their own, so the ring gets a small radius to keep it
    off the glyphs instead of drawing a hard rectangle around them. */
 a {
