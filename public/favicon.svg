@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="USARD Placement Tracker">
+  <rect width="32" height="32" rx="7" fill="#0F766E"/>
+  <path fill="#FFFFFF" d="M7 6H12.75V16C12.75 19.1 14 20.75 16 20.75C18 20.75 19.25 19.1 19.25 16V6H25V16C25 23.2 21 26.5 16 26.5C11 26.5 7 23.2 7 16Z"/>
+</svg>
