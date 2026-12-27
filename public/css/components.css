@@ -729,6 +729,7 @@ th[aria-sort="descending"] .sort-indicator {
 }
 
 .dialog-surface {
+  position: relative;
   width: 100%;
   max-height: 90vh;
   overflow: hidden;
@@ -754,6 +755,30 @@ th[aria-sort="descending"] .sort-indicator {
 .dialog-backdrop.is-closing .dialog-surface {
   opacity: 0;
   transform: scale(0.98);
+}
+
+/* Only on the phone, where the sheet is a bottom sheet and a pull actually does
+   something. At 640px and up the same dialog is a centred panel with no drag, so
+   it keeps exactly the look it had. Absolutely placed inside the surface's own
+   top padding: it adds no height, so the title does not move, and it is centred
+   so it cannot reach the close button on the right. */
+.dialog-grabber {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .dialog-grabber {
+    display: block;
+    position: absolute;
+    top: var(--space-2);
+    left: 50%;
+    width: 44px;
+    height: 4px;
+    margin-left: -22px;
+    border-radius: var(--radius-pill);
+    background: var(--grabber);
+    pointer-events: none;
+  }
 }
 
 .dialog-head {
@@ -789,6 +814,9 @@ th[aria-sort="descending"] .sort-indicator {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* Reaching the end of the list must not hand the rest of the gesture to the
+     page behind the sheet. */
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--hairline-strong) transparent;
 }

@@ -1,4 +1,5 @@
 import { escapeHtml } from "../format.js";
+import { prefersReducedMotion } from "./motion.js";
 import { hrefWith, readState } from "../state.js";
 import { mountSiteSearch } from "./sitesearch.js";
 
@@ -65,12 +66,47 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
     ind.style.transform = `translate3d(${cur.offsetLeft}px, ${cur.offsetTop}px, 0)`;
   }
 
+  // Breathing room kept at both ends of the strip, so the tab you land on is never
+  // flush against the edge or tucked under the search button that sits next to it.
+  const REVEAL_PAD = 12;
+
+  /**
+   * Scroll the tab strip itself, never the page, until the active tab is wholly
+   * inside it. Does nothing when the tab is already fully visible, so tapping the
+   * tab you are on does not nudge the strip. The indicator is positioned in the
+   * strip's own coordinate space, so it stays glued to its tab while the strip
+   * scrolls and they finish together.
+   */
+  function revealActiveTab({ smooth = true } = {}) {
+    const cur = nav?.querySelector('[aria-current="page"]');
+    if (!cur || !nav) return;
+    if (nav.scrollWidth <= nav.clientWidth + 1) return;
+    const box = nav.getBoundingClientRect();
+    const tab = cur.getBoundingClientRect();
+    const leftLimit = box.left + REVEAL_PAD;
+    const rightLimit = box.right - REVEAL_PAD;
+    let delta = 0;
+    if (tab.left < leftLimit) delta = tab.left - leftLimit;
+    else if (tab.right > rightLimit) delta = tab.right - rightLimit;
+    if (Math.abs(delta) < 1) return;
+    const max = nav.scrollWidth - nav.clientWidth;
+    const target = Math.max(0, Math.min(max, nav.scrollLeft + delta));
+    if (Math.abs(target - nav.scrollLeft) < 1) return;
+    nav.scrollTo({ left: target, behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto" });
+  }
+
   function setActive(name) {
     for (const a of slot.querySelectorAll("[data-nav-name]")) {
       if (a.getAttribute("data-nav-name") === name) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     }
-    requestAnimationFrame(moveIndicator);
+    // One frame, one layout pass: reveal the tab and place the pill on it in the
+    // same tick, so the highlight and the strip never disagree about which tab
+    // is current.
+    requestAnimationFrame(() => {
+      revealActiveTab();
+      moveIndicator();
+    });
   }
 
   function syncThemeButton() {
@@ -90,8 +126,10 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
   printBtn.addEventListener("click", () => onPrint());
   document.addEventListener("themechange", syncThemeButton);
   document.addEventListener("filterschange", syncNavLinks);
-  window.addEventListener("resize", moveIndicator);
-  requestAnimationFrame(moveIndicator);
+  // A resize can leave the active tab clipped: put it back in view without a
+  // glide, since the user did not navigate.
+  window.addEventListener("resize", () => { revealActiveTab({ smooth: false }); moveIndicator(); });
+  requestAnimationFrame(() => { revealActiveTab({ smooth: false }); moveIndicator(); });
 
   // On a phone the tab strip stays pinned while the title and the two buttons tuck
   // above the top edge once you scroll down, and come back when you scroll up. The

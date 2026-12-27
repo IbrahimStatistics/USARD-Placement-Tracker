@@ -58,6 +58,9 @@
   --selected-border: var(--accent);
   --selected-soft: var(--accent-soft);
   --blur-panel: 16px;
+  /* The sheet grabber: visible enough to read as "this pulls down", quiet enough
+     not to compete with the title. Sits between the hairline and the text. */
+  --grabber: rgba(15, 23, 42, 0.30);
   /* One motion scale. Three durations, two curves, nothing else.
      --dur-1 micro feedback (hover, press, chips, fades of a single element)
      --dur-2 the standard move (tab change, pill, panels, chart draws)
@@ -141,6 +144,7 @@
   --accent-soft: rgba(15, 118, 110, 0.22);
   --row-hover: rgba(255, 255, 255, 0.04);
   --backdrop: rgba(0, 0, 0, 0.56);
+  --grabber: rgba(233, 235, 238, 0.34);
   --shadow-hover: 0 2px 10px rgba(0, 0, 0, 0.38);
   --chart-bar-muted: rgba(169, 176, 186, 0.28);
   --chart-grid: rgba(255, 255, 255, 0.09);

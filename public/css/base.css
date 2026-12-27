@@ -240,6 +240,15 @@ a {
   border-bottom: 1px solid var(--hairline);
 }
 
+/* Theme switch: one plain cross-fade of the whole page, started only by the
+   theme toggle in js/app.js. It is the one place a snapshot is worth its cost -
+   a deliberate, occasional act rather than a navigation. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-2);
+  animation-timing-function: var(--ease-in-out);
+}
+
 /* Page-change motion lives in js/components/motion.js (playPageEnter): the
    incoming page slides 12px in from the side it came from and fades in over
    --dur-2, on transform and opacity only. It used to be a view transition on
@@ -515,6 +524,12 @@ html.theme-transition .pill {
    the header keeps its height and the page below never reflows. While tucked, the
    strip is solid instead of translucent so page content cannot show through. */
 @media (max-width: 1023px) {
+  /* Room at the end of the strip for the last tab to stop short of the search
+     button when it is scrolled into view. Nothing moves at rest: the padding sits
+     past the last tab, off the right edge, until the strip is scrolled. */
+  .header-nav {
+    padding-inline-end: var(--space-3);
+  }
   .site-header {
     transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
   }

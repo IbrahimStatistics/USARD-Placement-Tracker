@@ -28,6 +28,44 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
   bodyWrap.className = "dialog-body";
   bodyWrap.appendChild(contentEl);
 
+  // While a sheet is open the page behind it must not move. A touch that starts
+  // inside the sheet's scroller belongs to that scroller (which contains its own
+  // overscroll), and any other touch - the header, the gaps, the backdrop itself -
+  // is swallowed here instead of reaching the document. The page position is
+  // recorded now and put back on close, so closing never jumps.
+  const openedAt = `${window.location.pathname}${window.location.search}`;
+  const openedScrollY = window.scrollY;
+  let scrollHost = null;
+
+  function scrollableAncestor(el) {
+    let node = el;
+    while (node && node !== backdrop) {
+      if (node.nodeType === 1) {
+        const style = getComputedStyle(node);
+        if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) return node;
+      }
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  const onLockStart = (e) => { scrollHost = scrollableAncestor(e.target); };
+  const onLockMove = (e) => {
+    if (!scrollHost && e.cancelable) e.preventDefault();
+  };
+  backdrop.addEventListener("touchstart", onLockStart, { passive: true });
+  backdrop.addEventListener("touchmove", onLockMove, { passive: false });
+
+  // The hint that this sheet can be pulled down. Every sheet on the site opens
+  // through here, so the student popup, the company popup, the Filters sheet and
+  // the confirm dialog all get it from this one element. It is decorative: the
+  // drag itself is attached to the surface below, and the pill ignores pointers
+  // so a pull that starts on it still drags the sheet.
+  const grabber = document.createElement("div");
+  grabber.className = "dialog-grabber";
+  grabber.setAttribute("aria-hidden", "true");
+
+  surface.appendChild(grabber);
   surface.appendChild(head);
   if (subHeaderEl) {
     subHeaderEl.classList.add("dialog-subheader");
@@ -70,8 +108,15 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
     document.removeEventListener("keydown", onKeyDown);
     if (typeof detachDrag === "function") detachDrag();
     if (typeof onClose === "function") onClose();
+    backdrop.removeEventListener("touchstart", onLockStart);
+    backdrop.removeEventListener("touchmove", onLockMove);
     const finish = () => {
       backdrop.remove();
+      // Same page, same place: a sheet opening and closing must never move the
+      // page underneath it. A close that is part of a navigation leaves it alone.
+      if (`${window.location.pathname}${window.location.search}` === openedAt && Math.abs(window.scrollY - openedScrollY) > 1) {
+        window.scrollTo(0, openedScrollY);
+      }
       if (previousFocus && typeof previousFocus.focus === "function" && previousFocus.isConnected) {
         previousFocus.focus();
       }

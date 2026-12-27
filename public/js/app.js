@@ -3,7 +3,7 @@ import { renderHeader } from "./components/header.js";
 import { attachSwipeNavigation } from "./components/swipe.js";
 import { prefetchGet } from "./api.js";
 import { readState } from "./state.js";
-import { prefersReducedMotion } from "./components/motion.js";
+import { motionMs, prefersReducedMotion } from "./components/motion.js";
 
 const THEME_KEY = "usard-theme";
 const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -33,18 +33,40 @@ function syncFavicon(theme) {
   if (link.getAttribute("href") !== href) link.setAttribute("href", href);
 }
 
+function commitTheme(next) {
+  applyTheme(next);
+  document.dispatchEvent(new CustomEvent("themechange", { detail: { theme: next } }));
+}
+
 let themeTimer = 0;
 export function toggleTheme() {
   const next = getCurrentTheme() === "dark" ? "light" : "dark";
   try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
-  const html = document.documentElement;
-  if (!prefersReducedMotion()) {
-    clearTimeout(themeTimer);
-    html.classList.add("theme-transition");
-    themeTimer = window.setTimeout(() => html.classList.remove("theme-transition"), 160);
+
+  if (prefersReducedMotion()) {
+    commitTheme(next);
+    return next;
   }
-  applyTheme(next);
-  document.dispatchEvent(new CustomEvent("themechange", { detail: { theme: next } }));
+
+  // A theme switch is a rare, deliberate act, so a pair of page snapshots is the
+  // right price for a whole-page cross-fade from one palette to the other. This is
+  // the only view transition on the site: the router never starts one, so tab
+  // changes stay compositor-only. The palette is swapped inside the update
+  // callback, so the incoming snapshot is painted with the new colours - the
+  // charts recolour through their CSS variables with it, nothing is half-drawn.
+  if (typeof document.startViewTransition === "function") {
+    const vt = document.startViewTransition(() => commitTheme(next));
+    // Toggling again mid-fade skips the first transition; that is not an error.
+    vt.finished.catch(() => {});
+    return next;
+  }
+
+  // No View Transitions: the colour cross-fade the site already had.
+  const html = document.documentElement;
+  clearTimeout(themeTimer);
+  html.classList.add("theme-transition");
+  themeTimer = window.setTimeout(() => html.classList.remove("theme-transition"), motionMs(1) + 40);
+  commitTheme(next);
   return next;
 }
 
