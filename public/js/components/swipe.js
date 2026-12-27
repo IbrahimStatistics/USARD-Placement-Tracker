@@ -1,4 +1,4 @@
-import { isProgressActive, prefersReducedMotion } from "./motion.js";
+import { isProgressActive, motionMs, prefersReducedMotion } from "./motion.js";
 
 export const SHEET_DISMISS_PX = 96;
 
@@ -210,16 +210,19 @@ export function attachSwipeNavigation({ mainEl, navigate }) {
     mainEl.classList.remove("swipe-out-left", "swipe-out-right", "swipe-in-from-right", "swipe-in-from-left");
     mainEl.classList.add(outCls);
     clearTimers();
+    const step = motionMs(2);
     outTimer = window.setTimeout(async () => {
       mainEl.classList.remove(outCls);
-      await navigate(result.target.href);
+      // The swipe plays its own out and in, so the router must not add a
+      // second, different transition in between them.
+      await navigate(result.target.href, { motion: false });
       mainEl.classList.add(inCls);
       focusMainHeading(mainEl);
       inTimer = window.setTimeout(() => {
         mainEl.classList.remove(inCls);
         animating = false;
-      }, 220);
-    }, 220);
+      }, step);
+    }, step);
   }
 
   document.addEventListener("touchstart", onTouchStart, { passive: true });

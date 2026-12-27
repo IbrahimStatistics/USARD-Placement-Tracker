@@ -43,6 +43,18 @@ export function wireSortButtons(root, currentSort, currentDir, onSort) {
 }
 
 export function patchKeyedList(container, items, keyFn, htmlFn, sigMap, keyAttr = "data-student-key", wrapTag = "div") {
+  // First paint of a tab: one parse for the whole list instead of one parse per
+  // row. Keyed patching only earns its keep once there are rows to keep.
+  if (container.children.length === 0 && sigMap.size === 0 && items.length > 0) {
+    const parts = [];
+    for (const item of items) {
+      const html = htmlFn(item);
+      sigMap.set(keyFn(item), html);
+      parts.push(html);
+    }
+    container.innerHTML = parts.join("");
+    return;
+  }
   const existing = new Map();
   for (const el of container.children) {
     const k = el.getAttribute(keyAttr);

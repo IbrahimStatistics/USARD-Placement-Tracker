@@ -87,6 +87,15 @@ export function clearGetCache() {
   inflightGets.clear();
 }
 
+// The same read the cache already holds, without the promise. A page can start
+// from data it has seen before instead of rendering an empty shell first and
+// rebuilding it one microtask later.
+export function peekGet(path, params) {
+  const hit = getCache.get(buildUrl(path, params));
+  if (!hit || Date.now() - hit.at > GET_CACHE_TTL) return null;
+  return cloneData(hit.data);
+}
+
 async function request(method, path, { params, body, formData, blob = false, signal } = {}) {
   const isAdminPage = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
   const reqParams = method === "GET" && isAdminPage ? { ...params, fresh: "1" } : params;

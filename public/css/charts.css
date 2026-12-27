@@ -101,7 +101,7 @@
   transform-box: fill-box;
   transform-origin: left center;
   transform: scaleX(0);
-  transition: transform var(--dur-3) var(--ease-out);
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
 .chart-bar-draw.is-drawn {
@@ -109,7 +109,7 @@
 }
 
 .chart-line-draw {
-  transition: stroke-dashoffset var(--dur-3) var(--ease-out) var(--dur-1);
+  transition: stroke-dashoffset var(--dur-2) var(--ease-out) var(--dur-1);
 }
 
 .chart-grid-line {

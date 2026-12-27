@@ -1,7 +1,7 @@
-import { getJson } from "../api.js";
+import { getJson, peekGet } from "../api.js";
 import { escapeHtml, formatActiveFilters, formatDash, formatDate, formatDateTimeAsDate, formatLpa, formatNumber, formatPercent, formatRelativeAge, formatScopeLine } from "../format.js";
 import { CURRENT_BATCH, buildHref, hrefWith, patchState, readState } from "../state.js";
-import { renderFilterBar } from "../components/filterbar.js";
+import { metaSignature, renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
 import { errorStateHtml } from "../components/empty.js";
@@ -16,7 +16,8 @@ export function renderOverview(root) {
   let rankingLimit = 10;
   let rankingMode = "10";
   let rankingView = "list";
-  let latestMeta = { batches: [], branches: [] };
+  let latestMeta = peekGet("/api/meta") || { batches: [], branches: [] };
+  let metaSig = metaSignature(latestMeta);
   let logoManifest = getLogoManifestSync();
   let lastRankRows = null;
   let lastRankTotal = 0;
@@ -322,7 +323,10 @@ export function renderOverview(root) {
   if (!logoManifest) loadLogoManifest().then((m) => { logoManifest = m; if (!aborted && lastRankRows) renderRankingContent(lastRankRows, lastRankTotal); });
   getJson("/api/meta", null, metaCtrl.signal).then((meta) => {
     if (aborted) return;
+    const sig = metaSignature(meta);
+    if (sig === metaSig) return;
     latestMeta = meta;
+    metaSig = sig;
     renderFilterControls();
     renderOfficial();
   }).catch(() => { /* keep empty filter options */ });

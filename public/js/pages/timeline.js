@@ -1,7 +1,7 @@
-import { getJson } from "../api.js";
+import { getJson, peekGet } from "../api.js";
 import { escapeHtml, formatDate, formatNumber, formatScopeLine, linkifyText } from "../format.js";
 import { CURRENT_BATCH, hrefWith, patchState, readState } from "../state.js";
-import { renderFilterBar } from "../components/filterbar.js";
+import { metaSignature, renderFilterBar } from "../components/filterbar.js";
 import { renderPagination } from "../components/pagination.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { skeletonCardsHtml } from "../components/table.js";
@@ -120,7 +120,8 @@ export function renderTimeline(root) {
   if (!VIEWS.includes(state.view)) {
     state = patchState(state, { view: "placements" }, defaults);
   }
-  let meta = { batches: [], branches: [] };
+  let meta = peekGet("/api/meta") || { batches: [], branches: [] };
+  let metaSig = metaSignature(meta);
   let filterCleanup = null;
   let revealCleanup = null;
   const controller = new AbortController();
@@ -232,7 +233,10 @@ export function renderTimeline(root) {
   renderFilterControls();
   load();
   getJson("/api/meta", null, metaCtrl.signal).then((m) => {
+    const sig = metaSignature(m);
+    if (sig === metaSig) return;
     meta = m;
+    metaSig = sig;
     renderFilterControls();
   }).catch(() => { /* keep empty filter options */ });
 

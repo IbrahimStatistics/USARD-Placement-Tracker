@@ -4,6 +4,20 @@ import { pillGroupHtml, wirePillGroups } from "./pills.js";
 import { mountCompanyCombobox } from "./combobox.js";
 import { captureRects, playFlip } from "./motion.js";
 
+// A tab that has already loaded its options re-asks for them on the way back in.
+// Comparing this signature lets it keep the bar it painted instead of tearing it
+// down and building it again after the request resolves.
+export function metaSignature(meta) {
+  if (!meta) return "";
+  const list = (v) => (Array.isArray(v) ? v.join(",") : "");
+  return [
+    list(meta.batches),
+    list(meta.branches),
+    list(meta.offer_types),
+    (meta.companies || []).length,
+  ].join("|");
+}
+
 let pendingFocusSelector = null;
 let searchDebounceTimer = null;
 let activeSearchEmit = null;

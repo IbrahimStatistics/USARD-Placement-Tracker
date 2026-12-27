@@ -1,7 +1,7 @@
-import { getBlob, getJson } from "../api.js";
+import { getBlob, getJson, peekGet } from "../api.js";
 import { formatActiveFilters, formatDate, formatNumber, formatScopeLine } from "../format.js";
 import { CURRENT_BATCH, buildHref, patchState, readState } from "../state.js";
-import { renderFilterBar } from "../components/filterbar.js";
+import { metaSignature, renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
@@ -21,7 +21,8 @@ const PHONE_SORT_ITEMS = [
 export function renderStudents(root) {
   const defaults = { batch: CURRENT_BATCH, sort: "post_date", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
-  let meta = { batches: [], branches: [], companies: [], offer_types: [] };
+  let meta = peekGet("/api/meta") || { batches: [], branches: [], companies: [], offer_types: [] };
+  let metaSig = metaSignature(meta);
   let filterCleanup = null;
   let offPhoneSort = null;
   let activeCtrl = null;
@@ -286,7 +287,10 @@ export function renderStudents(root) {
   renderFilterControls();
   loadList();
   getJson("/api/meta").then((m) => {
+    const sig = metaSignature(m);
+    if (sig === metaSig) return;
     meta = m;
+    metaSig = sig;
     renderFilterControls();
   }).catch(() => { /* render with empty dropdowns */ });
 

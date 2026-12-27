@@ -1,7 +1,7 @@
 import { getJson } from "../api.js";
 import { escapeHtml, formatDash, formatDate } from "../format.js";
 import { companyLogoHtml, loadLogoManifest } from "./logos.js";
-import { prefersReducedMotion } from "./motion.js";
+import { motionMs, prefersReducedMotion } from "./motion.js";
 import { attachSheetDrag } from "./swipe.js";
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -81,7 +81,9 @@ export function openDialog({ title, contentEl, triggerEl = null, onClose = null,
     } else {
       backdrop.classList.remove("is-open");
       backdrop.classList.add("is-closing");
-      window.setTimeout(finish, 160);
+      // Matches the closing transition in components.css (--dur-2). At 160ms the
+      // sheet was torn out 40ms before its own fade finished.
+      window.setTimeout(finish, motionMs(2));
     }
   }
 

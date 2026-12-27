@@ -53,7 +53,7 @@
 
 .btn:active:not(:disabled) {
   transform: scale(0.98);
-  transition-duration: 120ms;
+  transition-duration: var(--dur-1);
 }
 
 .btn:disabled {
@@ -586,7 +586,7 @@ input[type="radio"] {
 
 .sort-btn:active {
   transform: scale(0.98);
-  transition-duration: 120ms;
+  transition-duration: var(--dur-1);
 }
 
 .sort-indicator {
@@ -692,7 +692,7 @@ th[aria-sort="descending"] .sort-indicator {
 
 .page-btn:active:not(:disabled) {
   transform: scale(0.98);
-  transition-duration: 120ms;
+  transition-duration: var(--dur-1);
 }
 
 .page-btn[aria-current="page"] {
@@ -717,7 +717,7 @@ th[aria-sort="descending"] .sort-indicator {
   justify-content: center;
   padding: 0;
   opacity: 0;
-  transition: opacity 160ms var(--ease-out);
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 
 .dialog-backdrop.is-open {

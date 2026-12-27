@@ -532,7 +532,7 @@
 
 .company-tile:active {
   transform: scale(0.98);
-  transition-duration: 120ms;
+  transition-duration: var(--dur-1);
 }
 
 .company-tile.is-selected {
@@ -698,7 +698,7 @@
   transform-origin: left center;
   opacity: 1;
   transform: scaleX(0);
-  transition: transform var(--dur-3) var(--ease-out);
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
 .company-tile-bar-fill.is-revealed,
@@ -794,7 +794,6 @@
     position: sticky;
     top: 62px;
     z-index: 30;
-    view-transition-name: sticky-filter;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;

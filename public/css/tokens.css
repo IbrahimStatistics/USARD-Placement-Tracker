@@ -58,10 +58,15 @@
   --selected-border: var(--accent);
   --selected-soft: var(--accent-soft);
   --blur-panel: 16px;
+  /* One motion scale. Three durations, two curves, nothing else.
+     --dur-1 micro feedback (hover, press, chips, fades of a single element)
+     --dur-2 the standard move (tab change, pill, panels, chart draws)
+     --dur-3 a full-screen move (sheets). Nothing animates longer than this. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-1: 140ms;
-  --dur-2: 220ms;
-  --dur-3: 400ms;
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 240ms;
   --duration: var(--dur-1);
   --ease: var(--ease-out);
   --page-max: 1360px;

@@ -1,7 +1,7 @@
-import { getJson } from "../api.js";
+import { getJson, peekGet } from "../api.js";
 import { escapeHtml, formatDash, formatDate, formatScopeLine } from "../format.js";
 import { CURRENT_BATCH, hrefWith, patchState, readState } from "../state.js";
-import { renderFilterBar } from "../components/filterbar.js";
+import { metaSignature, renderFilterBar } from "../components/filterbar.js";
 import { openDialog, openStudentDialog } from "../components/dialog.js";
 import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
@@ -24,7 +24,8 @@ export function renderCompanies(root) {
   const defaults = { batch: CURRENT_BATCH, sort: "offers_count", dir: "desc", limit: 25 };
   let state = readState(window.location.search, defaults);
   const initialDeepLinkCompany = state.company || "";
-  let meta = { batches: [] };
+  let meta = peekGet("/api/meta") || { batches: [] };
+  let metaSig = metaSignature(meta);
   let lastItems = [];
   let filterCleanup = null;
   let offSortPills = null;
@@ -383,7 +384,14 @@ export function renderCompanies(root) {
   renderSortBar();
   loadList();
   loadMatrix();
-  getJson("/api/meta").then((m) => { meta = m; renderFilterControls(); if (lastData) renderTiles(lastData); }).catch(() => { /* ignore */ });
+  getJson("/api/meta").then((m) => {
+    const sig = metaSignature(m);
+    if (sig === metaSig) return;
+    meta = m;
+    metaSig = sig;
+    renderFilterControls();
+    if (lastData) renderTiles(lastData);
+  }).catch(() => { /* ignore */ });
   if (!logoManifest) loadLogoManifest().then((m) => { logoManifest = m; if (lastData) renderTiles(lastData); });
 
   return () => {

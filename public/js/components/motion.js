@@ -5,6 +5,61 @@ export function prefersReducedMotion() {
   return window.matchMedia(REDUCED_MQ).matches;
 }
 
+// The one motion scale lives in css/tokens.css. Read it once so a JS-driven
+// animation cannot drift away from the CSS transitions next to it.
+const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+let durations = null;
+
+function tokenMs(name, fallback) {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return fallback;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (!raw) return fallback;
+  const value = parseFloat(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return raw.endsWith("ms") ? value : value * 1000;
+}
+
+/** A duration from the same scale, for callers that drive their own timers. */
+export function motionMs(step = 2) {
+  return scale()[`d${step}`] || scale().d2;
+}
+
+function scale() {
+  if (!durations) {
+    durations = {
+      d1: tokenMs("--dur-1", 120),
+      d2: tokenMs("--dur-2", 200),
+      d3: tokenMs("--dur-3", 240),
+    };
+  }
+  return durations;
+}
+
+// Every animation below is transform/opacity only, driven through the Web
+// Animations API. That keeps them on the compositor and, just as importantly,
+// means nothing has to be flushed with a forced reflow (reading offsetWidth)
+// to restart an animation on an element that is already in the document.
+function runOnce(el, keyframes, options) {
+  if (!el || typeof el.animate !== "function") return null;
+  const anim = el.animate(keyframes, { easing: EASE_OUT, fill: "both", ...options });
+  anim.finished.then(() => anim.cancel()).catch(() => {});
+  return anim;
+}
+
+/**
+ * The page-change motion: the incoming page fades in from the side it came
+ * from. "fade" is the same move without the sideways part.
+ */
+export function playPageEnter(el, dir) {
+  if (!el || prefersReducedMotion()) return null;
+  const dx = dir === "right" ? 12 : dir === "left" ? -12 : 0;
+  const dy = dir === "fade" ? 4 : 0;
+  return runOnce(el, [
+    { opacity: 0, transform: `translate3d(${dx}px, ${dy}px, 0)` },
+    { opacity: 1, transform: "translate3d(0, 0, 0)" },
+  ], { duration: scale().d2 });
+}
+
 export function createCountAnimator() {
   const prevValues = new Map();
   const rafIds = new Map();
@@ -29,7 +84,7 @@ export function createCountAnimator() {
   const onVis = () => { if (typeof document !== "undefined" && document.hidden) flushAll(); };
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVis);
 
-  function animate(el, key, target, formatFn, { duration = 400 } = {}) {
+  function animate(el, key, target, formatFn, { duration = scale().d3 } = {}) {
     if (!el) return;
     cancelKey(key);
     if (target === null || target === undefined || !Number.isFinite(Number(target))) {
@@ -52,6 +107,7 @@ export function createCountAnimator() {
     }
 
     const isInt = Number.isInteger(end) && Number.isInteger(start);
+    let written = null;
     const startTime = performance.now();
     prevValues.set(key, end);
     finishers.set(key, () => { el.textContent = fmt(end); });
@@ -66,7 +122,13 @@ export function createCountAnimator() {
       const t = Math.min(1, Math.max(0, elapsed / duration));
       const eased = 1 - ((1 - t) ** 3);
       const val = start + (end - start) * eased;
-      el.textContent = fmt(t >= 1 ? end : (isInt ? Math.round(val) : Number(val.toFixed(2))));
+      const next = fmt(t >= 1 ? end : (isInt ? Math.round(val) : Number(val.toFixed(2))));
+      // A tick that would write the same string is a layout invalidation for
+      // nothing: on a slow phone most of a count-up's frames are repeats.
+      if (next !== written) {
+        el.textContent = next;
+        written = next;
+      }
       if (t < 1) {
         rafIds.set(key, requestAnimationFrame(tick));
       } else {
@@ -118,7 +180,7 @@ export function finishProgress() {
   clearTimeout(hideTimer);
   hideTimer = window.setTimeout(() => {
     bar.classList.remove("is-active", "is-done");
-  }, 180);
+  }, scale().d2);
 }
 
 export function isProgressActive() {
@@ -132,7 +194,7 @@ export function resetProgress() {
   if (bar) bar.classList.remove("is-active", "is-done");
 }
 
-export function fadeOut(el, ms = 100) {
+export function fadeOut(el, ms = scale().d1) {
   if (!el || prefersReducedMotion()) return Promise.resolve();
   el.classList.remove("is-fading-in");
   el.classList.add("is-fading-out");
@@ -141,14 +203,11 @@ export function fadeOut(el, ms = 100) {
 
 export function fadeIn(el) {
   if (!el) return;
-  el.classList.remove("is-fading-out");
-  if (prefersReducedMotion()) {
-    el.classList.remove("is-fading-in");
-    return;
-  }
-  el.classList.remove("is-fading-in");
-  void el.offsetWidth;
-  el.classList.add("is-fading-in");
+  el.classList.remove("is-fading-out", "is-fading-in");
+  if (prefersReducedMotion()) return;
+  if (el.__fadeInAnim) el.__fadeInAnim.cancel();
+  const anim = runOnce(el, [{ opacity: 0 }, { opacity: 1 }], { duration: scale().d1 });
+  el.__fadeInAnim = anim;
 }
 
 export function kpiItemHtml({ key, label, finalText, note, accent = false, title = "" }) {
@@ -167,13 +226,12 @@ export function staggerList(container, selector, { max = 12, stepMs = 18 } = {})
   const nodes = [...container.querySelectorAll(selector)];
   if (nodes.length === 0 || nodes.length > 100) return;
   const limit = Math.min(nodes.length, max);
+  const duration = scale().d2;
   for (let i = 0; i < limit; i++) {
-    nodes[i].style.setProperty("--stagger-delay", `${i * stepMs}ms`);
-    nodes[i].classList.remove("is-stagger-in");
-  }
-  void container.offsetWidth;
-  for (let i = 0; i < limit; i++) {
-    nodes[i].classList.add("is-stagger-in");
+    runOnce(nodes[i], [
+      { opacity: 0, transform: "translate3d(0, 6px, 0)" },
+      { opacity: 1, transform: "translate3d(0, 0, 0)" },
+    ], { duration, delay: i * stepMs });
   }
 }
 
@@ -211,7 +269,7 @@ export function captureRects(root, sel, keyAttr) {
 
 export function playFlip(root, sel, prev, keyAttr) {
   if (!root || !prev.size || prefersReducedMotion()) return;
-  const moved = [];
+  const duration = scale().d2;
   for (const el of root.querySelectorAll(sel)) {
     const k = keyAttr ? el.getAttribute(keyAttr) : el.dataset.flipKey || el.textContent;
     const old = prev.get(k);
@@ -220,14 +278,9 @@ export function playFlip(root, sel, prev, keyAttr) {
     const dx = old.left - cur.left;
     const dy = old.top - cur.top;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-    el.style.transition = "none";
-    el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-    moved.push(el);
-  }
-  if (!moved.length) return;
-  void root.offsetWidth;
-  for (const el of moved) {
-    el.style.transition = "transform var(--dur-2) var(--ease-out)";
-    el.style.transform = "";
+    runOnce(el, [
+      { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+      { transform: "translate3d(0, 0, 0)" },
+    ], { duration });
   }
 }

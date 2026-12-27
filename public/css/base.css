@@ -24,7 +24,7 @@ body {
   background-color: var(--page);
 }
 
-/* The tab-swipe animation slides <main> 24px sideways for 220ms. Without this
+/* The tab-swipe animation slides <main> 24px sideways for --dur-2. Without this
    the document widens by those 24px on every tab change, which is a sideways
    scrollable area for a touch gesture to grab. */
 #app {
@@ -231,42 +231,20 @@ a {
   position: sticky;
   top: 0;
   z-index: 40;
-  view-transition-name: site-header;
+  /* No view-transition-name: the header is identical on both sides of a tab
+     change, so a snapshot of it only cost a full-width raster plus a blend
+     layer on every switch. It now stays live while the page under it moves. */
   background: var(--panel);
   backdrop-filter: blur(var(--blur-panel));
   -webkit-backdrop-filter: blur(var(--blur-panel));
   border-bottom: 1px solid var(--hairline);
 }
 
-main.page-main {
-  view-transition-name: page-content;
-}
-
-::view-transition-old(sticky-filter),
-::view-transition-new(sticky-filter) {
-  animation: none;
-}
-
-html[data-nav-dir="right"]::view-transition-old(page-content) {
-  animation: vt-out-l var(--dur-2) var(--ease-out) both;
-}
-html[data-nav-dir="right"]::view-transition-new(page-content) {
-  animation: vt-in-r var(--dur-2) var(--ease-out) both;
-}
-html[data-nav-dir="left"]::view-transition-old(page-content) {
-  animation: vt-out-r var(--dur-2) var(--ease-out) both;
-}
-html[data-nav-dir="left"]::view-transition-new(page-content) {
-  animation: vt-in-l var(--dur-2) var(--ease-out) both;
-}
-
-@keyframes vt-out-l { to { opacity: 0; transform: translate3d(-12px, 0, 0); } }
-@keyframes vt-in-r { from { opacity: 0; transform: translate3d(12px, 0, 0); } }
-@keyframes vt-out-r { to { opacity: 0; transform: translate3d(12px, 0, 0); } }
-@keyframes vt-in-l { from { opacity: 0; transform: translate3d(-12px, 0, 0); } }
-
-.is-enter-r { animation: vt-in-r var(--dur-2) var(--ease-out) both; }
-.is-enter-l { animation: vt-in-l var(--dur-2) var(--ease-out) both; }
+/* Page-change motion lives in js/components/motion.js (playPageEnter): the
+   incoming page slides 12px in from the side it came from and fades in over
+   --dur-2, on transform and opacity only. It used to be a view transition on
+   this element, which cost two full-page snapshots per tab change and held the
+   old page's filter bar over the new one. */
 
 .progress-rail {
   position: absolute;
@@ -285,7 +263,7 @@ html[data-nav-dir="left"]::view-transition-new(page-content) {
   transform-origin: left center;
   transform: scaleX(0);
   opacity: 0;
-  transition: transform 200ms var(--ease-out), opacity var(--dur-1) var(--ease-out);
+  transition: transform var(--dur-2) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 
 .progress-bar.is-active {
@@ -296,39 +274,21 @@ html[data-nav-dir="left"]::view-transition-new(page-content) {
 .progress-bar.is-done {
   opacity: 0;
   transform: scaleX(1);
-  transition: transform 200ms var(--ease-out), opacity var(--dur-1) var(--ease-out) 60ms;
+  transition: transform var(--dur-2) var(--ease-out), opacity var(--dur-1) var(--ease-out) 60ms;
 }
 
 .is-fading-out {
   opacity: 0;
-  transition: opacity 100ms var(--ease-out);
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 
 .is-fading-in {
-  animation: content-fade-in 150ms var(--ease-out) both;
+  animation: content-fade-in var(--dur-1) var(--ease-out) both;
 }
 
 @keyframes content-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-.is-entering {
-  animation: route-enter 180ms var(--ease-out) both;
-}
-
-@keyframes route-enter {
-  from { opacity: 0; transform: translate3d(0, 4px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
-.is-stagger-in {
-  animation: row-rise-in var(--dur-2) var(--ease-out) var(--stagger-delay, 0ms) both;
-}
-
-@keyframes row-rise-in {
-  from { opacity: 0; transform: translate3d(0, 6px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 .reveal-item {
@@ -353,27 +313,27 @@ html.theme-transition .data-table,
 html.theme-transition .btn,
 html.theme-transition .chip-btn,
 html.theme-transition .pill {
-  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out) !important;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out) !important;
 }
 
 .swipe-out-left {
   opacity: 0;
   transform: translate3d(-24px, 0, 0);
-  transition: opacity 220ms ease-out, transform 220ms ease-out;
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
 
 .swipe-out-right {
   opacity: 0;
   transform: translate3d(24px, 0, 0);
-  transition: opacity 220ms ease-out, transform 220ms ease-out;
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
 
 .swipe-in-from-right {
-  animation: swipe-enter-right 220ms ease-out both;
+  animation: swipe-enter-right var(--dur-2) var(--ease-out) both;
 }
 
 .swipe-in-from-left {
-  animation: swipe-enter-left 220ms ease-out both;
+  animation: swipe-enter-left var(--dur-2) var(--ease-out) both;
 }
 
 @keyframes swipe-enter-right {
@@ -458,7 +418,9 @@ html.theme-transition .pill {
   z-index: 0;
   pointer-events: none;
   opacity: 0;
-  view-transition-name: nav-indicator;
+  /* No view-transition-name: a named pill was cross-faded as a scaled
+     snapshot, which stretched the pill and the label inside it while the
+     live transform transition ran underneath it. One motion, not two. */
   transition: transform var(--dur-2) var(--ease-out);
 }
 
@@ -554,7 +516,7 @@ html.theme-transition .pill {
    strip is solid instead of translucent so page content cannot show through. */
 @media (max-width: 1023px) {
   .site-header {
-    transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out);
+    transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
   }
 
   .site-header[data-compact="true"] {
