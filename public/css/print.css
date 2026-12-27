@@ -1,13 +1,248 @@
+/* ---------------------------------------------------------------------------
+   Print document. One sheet of A4 per .print-page, paginated in js/pages/print.js
+   by measuring real row heights, so the printed pages are the pages you see in
+   the preview. Everything here is black on white: no fills, no colours that cost
+   toner, and it stays legible if the printer only does greyscale.
+--------------------------------------------------------------------------- */
+
+.print-main {
+  max-width: none;
+  padding: 0;
+}
+
+.print-doc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: var(--space-4) 0 var(--space-7);
+}
+
+/* 182mm x 269mm is the printable box inside A4 at 14mm margins. 267mm keeps two
+   millimetres of slack so a rounding difference can never spill a blank page. */
+.print-page {
+  width: 182mm;
+  height: 267mm;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #FFFFFF;
+  color: #111111;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  line-height: 1.25;
+}
+
+@media screen {
+  .print-page {
+    border: 1px solid var(--hairline);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 10px 28px rgba(15, 23, 42, 0.06);
+    border-radius: 2px;
+  }
+  .print-doc-actions {
+    display: flex;
+    gap: var(--space-2);
+    margin-top: 8px;
+  }
+}
+
+.print-page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.print-page-foot {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6mm;
+  margin-top: 2mm;
+  padding-top: 1.5mm;
+  border-top: 0.6pt solid #111111;
+  font-size: 8.5px;
+  color: #222222;
+}
+
+.print-foot-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.print-foot-page {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Document header, on the first sheet only ------------------------------ */
+
+.print-doc-head {
+  padding-bottom: 2.5mm;
+  margin-bottom: 2.5mm;
+  border-bottom: 1.2pt solid #111111;
+}
+
+.print-doc-title {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+}
+
+.print-mark {
+  width: 8mm;
+  height: 8mm;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.print-doc-h1 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #111111;
+}
+
+.print-doc-sub {
+  margin: 0.8mm 0 0;
+  font-size: 8.5px;
+  color: #333333;
+}
+
+.print-doc-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8mm 6mm;
+  margin: 2.5mm 0 0;
+  font-size: 9px;
+  align-content: start;
+}
+
+.print-doc-fact {
+  display: flex;
+  gap: 2mm;
+  margin: 0;
+  min-width: 0;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.print-doc-fact span {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: #111111;
+}
+
+.print-doc-fact b {
+  font-weight: 400;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #222222;
+}
+
+.print-doc-note {
+  margin: 2mm 0 0;
+  font-size: 8px;
+  color: #333333;
+}
+
+.print-cont-head {
+  margin-bottom: 2mm;
+  padding-bottom: 1mm;
+  border-bottom: 0.6pt solid #111111;
+  font-size: 8.5px;
+  color: #222222;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- The table ------------------------------------------------------------- */
+
+.print-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 9px;
+}
+
+.print-table th,
+.print-table td {
+  height: 6.4mm;
+  padding: 0 1.5mm;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 0.4pt solid #B9C0C9;
+  color: #111111;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* One line per row, at a fixed height, so a page holds a known number of rows and
+   a row can never be cut in half. The columns below are sized so the values that
+   actually appear fit; a name longer than 40mm is the only thing that ellipsises. */
+
+.print-table thead th {
+  font-size: 8.5px;
+  font-weight: 700;
+  border-bottom: 0.9pt solid #111111;
+  background: none;
+}
+
+.print-table thead {
+  display: table-header-group;
+}
+
+.print-table tbody tr:nth-child(even) {
+  background: none;
+}
+
+.print-table .col-num,
+.print-table .num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Widths add up to the 182mm printable width, so nothing is clipped at the
+   right edge and no column squeezes a word in half. */
+.print-table .col-enr { width: 26mm; }
+.print-table .col-name { width: 29mm; }
+.print-table .col-branch { width: 12mm; }
+.print-table .col-batch { width: 14mm; }
+.print-table .col-company { width: 28mm; }
+.print-table .col-role { width: 34mm; }
+.print-table .col-comp { width: 19mm; }
+.print-table .col-date { width: 20mm; }
+
+.print-empty {
+  margin: 4mm 0;
+  font-size: 10px;
+}
+
+.print-measure {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 182mm;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* --- On paper -------------------------------------------------------------- */
+
 @media print {
   @page {
+    size: A4 portrait;
     margin: 14mm;
   }
 
   html, body {
     background: #FFFFFF !important;
     background-image: none !important;
-    color: #12161B !important;
-    font-size: 11px !important;
+    color: #111111 !important;
+    font-size: 10px !important;
   }
 
   .site-header,
@@ -20,73 +255,73 @@
   .toast-root,
   .dialog-backdrop,
   .no-print,
+  .print-doc-actions,
   .btn,
   .pill-btn,
   .segmented,
-  .sort-btn .sort-indicator {
+  .sort-btn .sort-indicator,
+  .print-measure {
     display: none !important;
   }
 
   .panel,
-  .table-wrap,
-  .chart-card,
-  .timeline-item,
-  .offer-item,
-  .record-card {
+  .table-wrap {
     background: #FFFFFF !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    border-color: #CBD5E1 !important;
+    border: 0 !important;
+    padding: 0 !important;
   }
 
-  .container, .page-main {
-    max-width: 100% !important;
+  .container, .page-main, .print-main {
+    max-width: none !important;
     padding: 0 !important;
     margin: 0 !important;
   }
 
-  .students-table-only {
-    display: block !important;
+  .print-doc {
+    display: block;
+    padding: 0;
+    gap: 0;
   }
 
-  .students-list-only {
-    display: none !important;
+  .print-pages {
+    display: block;
   }
 
-  .table-wrap {
-    overflow: visible !important;
+  /* One .print-page per sheet. */
+  .print-page {
+    width: auto;
+    height: 267mm;
     border: 0 !important;
-  }
-
-  .data-table {
-    font-size: 10px !important;
-    border: 1px solid #94A3B8 !important;
-  }
-
-  .data-table thead {
-    display: table-header-group;
-  }
-
-  .data-table th, .data-table td {
-    border: 1px solid #CBD5E1 !important;
-    padding: 4px 6px !important;
-    color: #12161B !important;
-  }
-
-  .data-table tr, .timeline-item, .offer-item, .chart-card {
+    box-shadow: none !important;
+    border-radius: 0;
+    break-after: page;
+    page-break-after: always;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  .print-only-meta {
-    display: block !important;
-    margin-bottom: 8px;
-    font-size: 10px;
-    color: #46505C !important;
+  .print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  /* A row is never cut in half across two sheets. */
+  .print-table tr,
+  .print-table td,
+  .print-table th {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   a {
-    color: #12161B !important;
+    color: #111111 !important;
     text-decoration: none !important;
+  }
+
+  .print-doc-fact b,
+  .print-doc-note {
+    color: #111111 !important;
   }
 }
