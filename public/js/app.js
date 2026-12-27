@@ -4,6 +4,7 @@ import { attachSwipeNavigation } from "./components/swipe.js";
 import { prefetchGet } from "./api.js";
 import { readState } from "./state.js";
 import { motionMs, prefersReducedMotion } from "./components/motion.js";
+import { installPrintHandlers, printTab } from "./components/printdoc.js";
 
 const THEME_KEY = "usard-theme";
 const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -123,7 +124,7 @@ function mountHeader(routeName) {
     activeRoute: routeName,
     getTheme: getCurrentTheme,
     onToggleTheme: toggleTheme,
-    onPrint: () => window.print(),
+    onPrint: (triggerEl) => printTab(triggerEl),
     onNavigate: (href) => router.navigate(href),
   });
 }

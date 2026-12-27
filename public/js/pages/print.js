@@ -1,6 +1,7 @@
 import { getJson } from "../api.js";
 import { escapeHtml, formatActiveFilters, formatDash, formatDate, formatDateTimeAsDate } from "../format.js";
 import { readState } from "../state.js";
+import { printFootHtml, printHeaderHtml } from "../components/printdoc.js";
 
 // A4 portrait with 14mm margins: the printable box is 182mm x 269mm, which is
 // about 688 x 1016 CSS px at 96dpi. Each sheet is capped at 267mm and its rows
@@ -66,7 +67,7 @@ export function renderPrint(root) {
   const rowHtml = (s) => `<tr>${COLUMNS.map((c) => `<td class="${c.cls}${c.cls === "col-comp" ? " num" : ""}">${cellHtml(s, c)}</td>`).join("")}</tr>`;
   const headRowHtml = () => `<tr>${COLUMNS.map((c) => `<th class="${c.cls}${c.cls === "col-comp" ? " col-num" : ""}" scope="col">${c.label}</th>`).join("")}</tr>`;
   const tableHtml = (rows) => `<table class="print-table"><thead>${headRowHtml()}</thead><tbody>${rows.join("")}</tbody></table>`;
-  const footHtml = (title, index, pages) => `<footer class="print-page-foot"><span class="print-foot-title">${escapeHtml(title)}</span><span class="print-foot-page">Page ${index + 1} of ${pages}</span></footer>`;
+  const footHtml = printFootHtml;
 
   /**
    * Rows are one line at a fixed height, so a page holds an exact number of them.
@@ -89,7 +90,9 @@ export function renderPrint(root) {
     probe.innerHTML = shell(`<div class="print-cont-head">${escapeHtml(runningTitle)}</div>`, []);
     const contPx = probe.querySelector(".print-cont-head")?.getBoundingClientRect().height || 0;
 
-    const rowsOn = (chrome) => Math.max(1, Math.floor((pagePx - chrome - footPx - tableHeadPx) / rowPx));
+    // The footer sits 2mm below the body with a hairline above it; without this
+    // slack the last row on a full page loses its bottom border to the page edge.
+    const rowsOn = (chrome) => Math.max(1, Math.floor((pagePx - chrome - footPx - tableHeadPx - 14) / rowPx));
     const firstCount = rowsOn(headPx);
     const restCount = rowsOn(contPx);
 
@@ -113,28 +116,20 @@ export function renderPrint(root) {
       const runningTitle = `USARD Placement Tracker — Placed students · ${filters}`;
       const rowsHtml = all.map(rowHtml);
 
-      const headerHtml = `
-        <header class="print-doc-head">
-          <div class="print-doc-title">
-            <img class="print-mark" src="/favicon.svg" alt="" width="26" height="26">
-            <div>
-              <h1 class="print-doc-h1">USARD Placement Tracker — Placed Students</h1>
-              <p class="print-doc-sub">Unofficial student archive · not affiliated with USARD or its Training &amp; Placement Cell</p>
-            </div>
-          </div>
-          <div class="print-doc-meta">
-            <p class="print-doc-fact"><span>Filters</span><b>${escapeHtml(filters)}</b></p>
-            <p class="print-doc-fact"><span>Generated</span><b>${generated || "—"}</b></p>
-            <p class="print-doc-fact"><span>Data last updated</span><b>${updated || "not loaded"}</b></p>
-            <p class="print-doc-fact"><span>Students shown</span><b>${total}</b></p>
-            <p class="print-doc-fact"><span>Offers across those students</span><b>${totalOffers}</b></p>
-          </div>
-          <p class="print-doc-note">Expected compensation is a company- and role-level estimate, not a confirmed individual salary offer. Enrollment numbers are as printed on the announcement, or matched by name against the roll list.</p>
-        </header>`;
+      const headerHtml = printHeaderHtml({
+        title: "USARD Placement Tracker — Placed Students",
+        facts: [
+          { label: "Filters", value: filters },
+          { label: "Generated", value: generated || "—" },
+          { label: "Data last updated", value: updated || "not loaded" },
+          { label: "Students shown", value: total },
+          { label: "Offers across those students", value: totalOffers },
+        ],
+        note: "Expected compensation is a company- and role-level estimate, not a confirmed individual salary offer. Enrollment numbers are as printed on the announcement, or matched by name against the roll list.",
+      });
       // Kept outside the sheet: it is a toolbar for the screen, and the header
       // inside the page has to measure the same here and on paper.
       const actionsHtml = `<div class="print-doc-actions no-print">
-        <button type="button" class="btn btn-primary" data-print-now>Print sheet</button>
         <a class="btn" href="/students">Back to the site</a>
       </div>`;
 
@@ -160,7 +155,6 @@ export function renderPrint(root) {
         }).join("");
         probe.innerHTML = "";
       }
-      root.querySelector("[data-print-now]")?.addEventListener("click", () => window.print());
     })
     .catch((err) => {
       if (err?.name === "AbortError") return;

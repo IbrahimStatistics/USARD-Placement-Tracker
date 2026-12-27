@@ -67,7 +67,7 @@ function buildFieldsHtml({ state, meta, fields, inputId = "flt-q", includeSearch
   return parts.join("");
 }
 
-export function renderFilterBar(container, { state, meta, fields, actionsHtml = "", onChange, onClear, mobileSheet = true, defaults = {} }) {
+export function renderFilterBar(container, { state, meta, fields, actionsHtml = "", onChange, onClear, onAction = null, mobileSheet = true, defaults = {} }) {
   const activeCount = countActiveFilters(state, defaults);
   const multiToggleHtml = fields.multiOnly
     ? `<button type="button" class="chip-btn" data-action="multi-only" aria-pressed="${state.multi_only ? "true" : "false"}">Multiple offers</button>`
@@ -132,6 +132,11 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
       cleanups.push(() => combo.destroy());
     }
 
+    const viewPrintBtn = rootEl.querySelector('[data-action="print-view"]');
+    if (viewPrintBtn && typeof onAction === "function" && !rootEl.closest(".dialog-body")) {
+      viewPrintBtn.addEventListener("click", () => onAction("print-view", viewPrintBtn));
+    }
+
     const multiBtn = rootEl.querySelector('[data-action="multi-only"]');
     if (multiBtn) {
       multiBtn.addEventListener("click", () => {
@@ -194,6 +199,10 @@ export function renderFilterBar(container, { state, meta, fields, actionsHtml = 
         close();
         if (Object.keys(pending).length > 0) onChange(pending);
       });
+      const printInSheet = sheetBody.querySelector('[data-action="print-view"]');
+      if (printInSheet && typeof onAction === "function") {
+        printInSheet.addEventListener("click", () => { close(); setTimeout(() => onAction("print-view", printInSheet), 80); });
+      }
       const clearInSheet = sheetBody.querySelector('[data-action="clear"]');
       if (clearInSheet) clearInSheet.addEventListener("click", () => { close(); onClear(); });
     });

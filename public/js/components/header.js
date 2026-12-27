@@ -123,7 +123,7 @@ export function renderHeader(slot, { activeRoute, getTheme, onToggleTheme, onPri
   }
 
   themeBtn.addEventListener("click", () => { onToggleTheme(); syncThemeButton(); });
-  printBtn.addEventListener("click", () => onPrint());
+  printBtn.addEventListener("click", () => onPrint(printBtn));
   document.addEventListener("themechange", syncThemeButton);
   document.addEventListener("filterschange", syncNavLinks);
   // A resize can leave the active tab clipped: put it back in view without a

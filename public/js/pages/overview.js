@@ -5,6 +5,7 @@ import { metaSignature, renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
 import { batchesTableHtml, rankingBodyHtml, recentOffersTableHtml, renderMatrixTable, skeletonCardsHtml } from "../components/table.js";
 import { errorStateHtml } from "../components/empty.js";
+import { printTab } from "../components/printdoc.js";
 import { beginProgress, createCountAnimator, fadeIn, fadeOut, finishProgress, kpiItemHtml, resetProgress } from "../components/motion.js";
 import { renderAllCharts } from "../charts/charts.js";
 import { getLogoManifestSync, loadLogoManifest } from "../components/logos.js";
@@ -223,15 +224,15 @@ export function renderOverview(root) {
     const scopeEl = root.querySelector("#ov-scope");
     if (scopeEl) scopeEl.textContent = formatScopeLine(state);
     if (filterCleanup) filterCleanup();
-    const printHref = buildHref("/print", state, defaults);
     filterCleanup = renderFilterBar(root.querySelector("#ov-filters"), {
       state,
       meta: latestMeta,
       defaults,
       fields: { batch: true, branch: true },
-      actionsHtml: `<a class="btn btn-sm" href="${printHref}">Print placed students</a>`,
+      actionsHtml: `<button type="button" class="btn btn-sm" data-action="print-view">Print</button>`,
       onChange: (patch) => { state = patchState(state, patch, defaults); renderFilterControls(); loadData(); },
       onClear: () => { state = patchState(state, { batch: CURRENT_BATCH, branch: "" }, defaults); renderFilterControls(); loadData(); },
+      onAction: (name, btn) => { if (name === "print-view") printTab(btn); },
     });
   }
 

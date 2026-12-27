@@ -44,7 +44,7 @@ export function renderCompanies(root) {
   root.innerHTML = `
     <div class="page-header"><h1 class="page-title">Companies</h1><p class="scope-line muted" id="co-scope"></p></div>
     <div id="co-filters"></div>
-    <div class="company-sort-bar" id="co-sort-bar"></div>
+    <div class="company-sort-bar no-print" id="co-sort-bar"></div>
     <div id="co-results" aria-live="polite"></div>
     <div id="co-pages"></div>
     <section class="panel" id="co-matrix"></section>
@@ -157,7 +157,23 @@ export function renderCompanies(root) {
           body.innerHTML = `<div class="empty-box" role="status"><p class="muted">No placed students recorded for this company yet.</p></div>`;
           return;
         }
-        body.innerHTML = `<div class="company-student-list">${rows.map((s) => {
+        // The same students as a table for paper: a list of cards is a screen
+        // shape, and nine cards a sheet would run to eleven sheets.
+        const printRows = rows.map((s) => `<tr>
+            <td>${escapeHtml(s.name)}</td>
+            <td class="num">${escapeHtml(s.enrollment_no || "")}</td>
+            <td>${escapeHtml(s.role || "")}</td>
+            <td class="num">${escapeHtml(s.compensation_raw || "")}</td>
+            <td class="num">${escapeHtml(formatDate(s.post_date, s.date_is_approximate) || "")}</td>
+          </tr>`).join("");
+        const printTable = `<div class="company-print-table" hidden>
+          <h2 class="section-title">Placed students</h2>
+          <table class="data-table">
+            <thead><tr><th>Name</th><th class="col-num">Enrollment</th><th>Role</th><th class="col-num">Comp. (est.)</th><th class="col-num">Post date</th></tr></thead>
+            <tbody>${printRows}</tbody>
+          </table>
+        </div>`;
+        body.innerHTML = `<div class="company-student-list" data-print-hide>${rows.map((s) => {
           const dt = formatDate(s.post_date, s.date_is_approximate);
           return `<button type="button" class="company-student-row" data-open-student="${escapeHtml(s.student_key)}">
             <span class="company-student-top">
@@ -166,7 +182,7 @@ export function renderCompanies(root) {
             </span>
             <span class="company-student-meta num">${formatDash(s.enrollment_no)} · ${formatDash(s.role)} · ${formatDash(s.compensation_raw)}</span>
           </button>`;
-        }).join("")}</div>`;
+        }).join("")}</div>${printTable}`;
         for (const btn of body.querySelectorAll("[data-open-student]")) {
           btn.addEventListener("click", () => openStudentDialog(btn.getAttribute("data-open-student"), btn));
         }
@@ -301,7 +317,30 @@ export function renderCompanies(root) {
       </article>`;
     }).join("");
 
-    resEl.innerHTML = `<div class="company-tiles-grid">${tiles}</div>${officialBlockHtml()}`;
+    // On paper a card grid is thirteen pages of mostly empty card. The same
+    // companies read as one table: company, offers, students, roles, batches,
+    // latest post date. The tiles stay on screen untouched.
+    const hasRoles = lastItems.some((c) => (c.roles || []).length > 0);
+    const hasBatches = lastItems.some((c) => (c.batches || []).length > 0);
+    const groupKey = hasBatches ? "batches" : "branches";
+    const groupLabel = hasBatches ? "Batches" : "Branches";
+    const printRows = lastItems.map((c) => `<tr>
+        <td>${escapeHtml(c.company)}</td>
+        <td class="num">${c.offers_count}</td>
+        <td class="num">${c.students_count}</td>
+        ${hasRoles ? `<td>${escapeHtml((c.roles || []).join(", "))}</td>` : ""}
+        <td>${escapeHtml((c[groupKey] || []).join(", "))}</td>
+        <td class="num">${escapeHtml(formatDate(c.latest_post_date) || "")}</td>
+      </tr>`).join("");
+    const printTable = `<div class="company-print-table" hidden>
+      <h2 class="section-title">Companies</h2>
+      <table class="data-table">
+        <thead><tr><th>Company</th><th class="col-num">Offers</th><th class="col-num">Students</th>${hasRoles ? "<th>Roles</th>" : ""}<th>${groupLabel}</th><th class="col-num">Latest post</th></tr></thead>
+        <tbody>${printRows}</tbody>
+      </table>
+    </div>`;
+
+    resEl.innerHTML = `<div class="company-tiles-grid" data-print-hide>${tiles}</div>${printTable}${officialBlockHtml()}`;
     wireOfficialTiles(resEl);
     if (barRevealCleanup) barRevealCleanup();
     barRevealCleanup = observeReveal(resEl, ".company-tile-bar-fill", { max: 60, stepMs: 0 });

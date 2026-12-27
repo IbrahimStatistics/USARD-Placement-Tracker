@@ -3,6 +3,7 @@ import { formatActiveFilters, formatDate, formatNumber, formatScopeLine } from "
 import { CURRENT_BATCH, buildHref, patchState, readState } from "../state.js";
 import { metaSignature, renderFilterBar } from "../components/filterbar.js";
 import { openStudentDialog } from "../components/dialog.js";
+import { printTab } from "../components/printdoc.js";
 import { renderPagination } from "../components/pagination.js";
 import { pillGroupHtml, wirePillGroups } from "../components/pills.js";
 import { patchKeyedList, skeletonRowsHtml, sortableHeaderHtml, studentPlainRowHtml, studentTrHtml, wireSortButtons } from "../components/table.js";
@@ -51,11 +52,10 @@ export function renderStudents(root) {
     const scopeEl = root.querySelector("#st-scope");
     if (scopeEl) scopeEl.textContent = formatScopeLine(state);
     if (filterCleanup) filterCleanup();
-    const printHref = buildHref("/print", state, defaults);
     const actionsHtml = `
       <button type="button" class="btn btn-sm" data-action="copy-link">Copy link</button>
       <button type="button" class="btn btn-sm" data-action="export-csv">Export CSV</button>
-      <a class="btn btn-sm" href="${printHref}">Print placed students</a>
+      <button type="button" class="btn btn-sm" data-action="print-view">Print</button>
     `;
     filterCleanup = renderFilterBar(root.querySelector("#st-filters"), {
       state,
@@ -73,6 +73,9 @@ export function renderStudents(root) {
         state = patchState(state, { q: "", batch: CURRENT_BATCH, branch: "", company: "", offer_type: "", multi_only: false }, defaults);
         renderFilterControls();
         loadList();
+      },
+      onAction: (name, btn) => {
+        if (name === "print-view") printTab(btn);
       },
     });
     const copyBtn = root.querySelector('[data-action="copy-link"]');

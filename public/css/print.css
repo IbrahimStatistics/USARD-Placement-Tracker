@@ -325,3 +325,408 @@
     color: #111111 !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Every view's print document. The placed-students sheet above was the first
+   one; these rules let any tab become the same kind of paper document. The
+   document is built from the view that is on screen, measured into pages in
+   js/components/printdoc.js, and only exists while the print dialog is open.
+--------------------------------------------------------------------------- */
+
+.print-doc-live {
+  display: none;
+}
+
+/* While its pages are being measured the document is laid out for real, off to
+   the side of the screen where it cannot be seen or scrolled to. */
+.print-doc-live.is-measuring {
+  display: block;
+  position: absolute;
+  left: -20000px;
+  top: 0;
+  width: 182mm;
+}
+
+/* Inside a page, everything is ink on paper: no surfaces, no fills, no colours
+   that only work in one theme. Hairlines separate, nothing is boxed heavily. */
+.print-page {
+  --text: #111111;
+  --text-2: #222222;
+  --text-3: #333333;
+  --hairline: #B9C0C9;
+  --hairline-strong: #111111;
+  --surface: #FFFFFF;
+  --surface-2: #FFFFFF;
+  color: #111111;
+}
+
+.print-page .panel,
+.print-page .table-wrap,
+.print-page .chart-card,
+.print-page .card,
+.print-page .prose {
+  background: #FFFFFF !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+}
+
+/* One group of content per block, ruled off from the next, never touching it. */
+.print-block {
+  margin: 0 0 3.4mm;
+}
+
+.print-block:last-child {
+  margin-bottom: 0;
+}
+
+.print-block-title {
+  margin: 0 0 1.6mm;
+  padding-bottom: 0.9mm;
+  border-bottom: 0.6pt solid #111111;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #111111;
+}
+
+.print-page h1,
+.print-page h2,
+.print-page h3,
+.print-page h4 {
+  color: #111111;
+  margin: 0 0 1.2mm;
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.print-page p {
+  margin: 0 0 1.6mm;
+  color: #111111;
+}
+
+.print-page p:last-child {
+  margin-bottom: 0;
+}
+
+.print-page .muted,
+.print-page .text-2,
+.print-page .text-3,
+.print-page .section-note {
+  color: #333333 !important;
+}
+
+/* Numbers get room and line up; they are the reason the sheet is printed. */
+.print-page .kpi-grid,
+.print-page .pkg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2mm 3mm;
+}
+
+.print-page .kpi-item {
+  border: 0.5pt solid #B9C0C9;
+  border-radius: 0;
+  padding: 2mm 2.5mm;
+  background: #FFFFFF !important;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6mm;
+  min-width: 0;
+}
+
+.print-page .kpi-label {
+  font-size: 8px;
+  letter-spacing: 0.02em;
+  color: #333333;
+}
+
+.print-page .kpi-value {
+  font-size: 15px;
+  line-height: 1.1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #111111;
+}
+
+.print-page .kpi-note {
+  font-size: 7.5px;
+  color: #444444;
+}
+
+.print-page .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.print-page ul,
+.print-page ol {
+  margin: 0 0 1.6mm;
+  padding-left: 4mm;
+}
+
+.print-page li {
+  margin: 0 0 0.9mm;
+}
+
+.print-page .timeline-item,
+.print-page .timeline-drive {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1.4mm;
+  background: #FFFFFF !important;
+}
+
+.print-page .timeline-drive-head {
+  margin: 0;
+  font-weight: 700;
+}
+
+.print-page img {
+  max-height: 8mm;
+  width: auto;
+}
+
+.print-page .empty-state,
+.print-page .skeleton {
+  display: none;
+}
+
+/* The sheet that says what will be printed. One line per group, checked by
+   default, thumb-sized on a phone. */
+.print-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.print-sheet-lead,
+.print-sheet-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.print-sheet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.print-sheet-list li {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.print-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 46px;
+  padding: 0 2px;
+  cursor: pointer;
+  font-size: var(--text-base);
+}
+
+.print-sheet-row input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.print-sheet-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.print-sheet-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  /* A page with many groups can be longer than a phone screen; the button that
+     finishes the job stays where the thumb is. */
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-2) 0 var(--space-1);
+  background: var(--surface);
+}
+
+@media print {
+  .print-doc-live {
+    display: block !important;
+  }
+
+  body.has-print-doc #app {
+    display: none !important;
+  }
+
+  .print-block {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .print-page .kpi-item {
+    border-color: #B9C0C9 !important;
+  }
+}
+
+/* The placed sheet is built in a staging container so its rows can be measured
+   before it is moved into the print document. */
+.print-staging {
+  position: fixed;
+  left: -20000px;
+  top: 0;
+  width: 100%;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* --- Paper is black and grey only ------------------------------------------ */
+
+/* The brand accent is a screen colour: bars and rules that use it print as a
+   pale teal wash on a mono printer. Inside a page every accent becomes ink. */
+.print-page {
+  --accent: #111111;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E5E7EB;
+  --selected-bg: #111111;
+  --selected-ink: #FFFFFF;
+  --selected-border: #111111;
+  --selected-soft: #E5E7EB;
+}
+
+.print-page .rank-bar-fill,
+.print-page .company-tile-bar-fill,
+.print-page .company-tile-bar-fill.is-revealed,
+.print-page [style*="--tile-ratio"] {
+  background: #111111 !important;
+  transform: none !important;
+  opacity: 1 !important;
+}
+
+.print-page .rank-bar-track,
+.print-page .company-tile-bar {
+  background: #D7DBE0 !important;
+  border: 0 !important;
+}
+
+/* The newest strip is a horizontal scroller on screen: on paper it becomes one
+   line per company so nothing is ever cut at the trim edge. */
+.print-page .newest-list {
+  display: block !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.print-page .newest-item {
+  display: flex !important;
+  gap: 2mm;
+  align-items: baseline;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #FFFFFF !important;
+  padding: 0.8mm 0 !important;
+  margin: 0 !important;
+  white-space: normal !important;
+  max-width: none !important;
+}
+
+.print-page .newest-item-co {
+  font-weight: 700;
+}
+
+.print-page .newest-item-meta {
+  color: #333333 !important;
+}
+
+/* The compact company table that replaces the card grid on paper. */
+.print-page .company-print-table {
+  display: block;
+}
+
+.print-page .company-print-table .data-table {
+  width: 100%;
+}
+
+/* The count line under the selection list: what is actually going on the paper. */
+.print-sheet-count {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.print-sheet-actions .btn[disabled] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.print-sheet-label {
+  font-weight: 500;
+}
+
+/* On a phone the sheet is the first thing he sees after pressing print, so it
+   gets the same rhythm as the rest of the site: rows with a hairline each and
+   the primary action full width at the bottom. */
+@media (max-width: 639px) {
+  .print-sheet-row {
+    min-height: 48px;
+    font-size: var(--text-sm);
+  }
+
+  .print-sheet-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .print-sheet-actions .btn {
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+/* A ranking bar is a screen drawing: at print size every bar in the top ten is
+   within a few percent of the longest, so the bars read as identical stripes.
+   The rank, the company and both numbers stay; the stripe goes. */
+.print-page .rank-bar-track {
+  display: none !important;
+}
+
+.print-page .rank-row,
+.print-page .rank-item {
+  padding: 0 !important;
+  border-bottom: 0.4pt solid #B9C0C9;
+}
+
+/* "2026 (continued)" at the top of a page that carries on a long list: present,
+   but quieter than a block heading. */
+.print-cont-title {
+  margin: 0 0 1.4mm;
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: #333333;
+  border-bottom: 0.4pt solid #B9C0C9;
+  padding-bottom: 0.8mm;
+}
+
+.print-page .page-header {
+  margin: 0 0 2mm;
+}
+
+.print-page .scope-line {
+  color: #333333 !important;
+  font-size: 8.5px;
+}
