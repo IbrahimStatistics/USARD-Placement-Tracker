@@ -5,6 +5,7 @@ import { prefetchGet } from "./api.js";
 import { readState } from "./state.js";
 import { motionMs, prefersReducedMotion } from "./components/motion.js";
 import { installPrintHandlers, printTab } from "./components/printdoc.js";
+import { initThemeFx, isThemeFxActive } from "./theme-fx-switch.js";
 
 const THEME_KEY = "usard-theme";
 const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -37,6 +38,12 @@ function syncFavicon(theme) {
 function commitTheme(next) {
   applyTheme(next);
   document.dispatchEvent(new CustomEvent("themechange", { detail: { theme: next } }));
+}
+
+export function setTheme(next) {
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+  commitTheme(next);
+  return next;
 }
 
 let themeTimer = 0;
@@ -123,7 +130,7 @@ function mountHeader(routeName) {
   headerCtrl = renderHeader(headerSlot, {
     activeRoute: routeName,
     getTheme: getCurrentTheme,
-    onToggleTheme: toggleTheme,
+    onToggleTheme: () => { if (!isThemeFxActive()) toggleTheme(); },
     onPrint: (triggerEl) => printTab(triggerEl),
     onNavigate: (href) => router.navigate(href),
   });
@@ -181,3 +188,7 @@ const router = createRouter({
 
 installPrintHandlers();
 attachSwipeNavigation({ mainEl, navigate: (href) => router.navigate(href) });
+initThemeFx({
+  selector: '.site-header [data-action="theme"]',
+  setTheme,
+});
