@@ -1,4 +1,6 @@
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -46,11 +48,13 @@ body {
     will-change: transform;
     contain: strict;
   }
+
   .ambient-orb {
     position: absolute;
     border-radius: 50%;
     opacity: 0.85;
   }
+
   .ambient-orb--teal {
     left: -18vw;
     top: -18vh;
@@ -59,6 +63,7 @@ body {
     background: radial-gradient(circle, var(--wash-a) 0%, transparent 65%);
     animation: wash-drift-a 40s linear infinite alternate;
   }
+
   .ambient-orb--neutral {
     right: -20vw;
     bottom: -22vh;
@@ -70,16 +75,35 @@ body {
 }
 
 @keyframes wash-drift-a {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(5vw, 4vh, 0); }
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(5vw, 4vh, 0);
+  }
 }
 
 @keyframes wash-drift-b {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-5vw, -4vh, 0); }
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(-5vw, -4vh, 0);
+  }
 }
 
-h1, h2, h3, h4, p, figure, ul, ol, dl, dd {
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+ul,
+ol,
+dl,
+dd {
   margin: 0;
 }
 
@@ -93,7 +117,9 @@ a:hover {
   text-underline-offset: 3px;
 }
 
-button, input, textarea {
+button,
+input,
+textarea {
   font-family: inherit;
   font-size: var(--text-base);
   color: inherit;
@@ -167,7 +193,8 @@ a {
   top: var(--space-3);
 }
 
-.num, .tabular {
+.num,
+.tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
@@ -296,8 +323,13 @@ a {
 }
 
 @keyframes content-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .reveal-item {
@@ -346,13 +378,27 @@ html.theme-transition .pill {
 }
 
 @keyframes swipe-enter-right {
-  from { opacity: 0; transform: translate3d(24px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @keyframes swipe-enter-left {
-  from { opacity: 0; transform: translate3d(-24px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .header-inner {
@@ -500,11 +546,13 @@ html.theme-transition .pill {
     flex-wrap: nowrap;
     padding-block: var(--space-2);
   }
+
   /* The wrapper exists only to group the strip and the search button on a phone;
      on desktop it must not exist as a box, so the header lays out as it always has. */
   .header-nav-row {
     display: contents;
   }
+
   .header-nav {
     order: 0;
     width: auto;
@@ -514,6 +562,7 @@ html.theme-transition .pill {
     overflow: visible;
     justify-content: center;
   }
+
   .header-controls {
     margin-left: auto;
   }
@@ -524,12 +573,14 @@ html.theme-transition .pill {
    the header keeps its height and the page below never reflows. While tucked, the
    strip is solid instead of translucent so page content cannot show through. */
 @media (max-width: 1023px) {
+
   /* Room at the end of the strip for the last tab to stop short of the search
      button when it is scrolled into view. Nothing moves at rest: the padding sits
      past the last tab, off the right edge, until the strip is scrolled. */
   .header-nav {
     padding-inline-end: var(--space-3);
   }
+
   .site-header {
     transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
   }
@@ -543,13 +594,72 @@ html.theme-transition .pill {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ambient-wash, .progress-rail {
+
+  .ambient-wash,
+  .progress-rail {
     display: none !important;
   }
-  *, *::before, *::after {
+
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
+
+/* Append to public/css/base.css.
+   Everything here exists to make the venom switch land cleanly and to stop the
+   page fighting it for frames. Nothing changes how the site looks when the
+   effect is not running. */
+
+/* ---- while the effect runs -------------------------------------------------
+   The effect paints a full-screen canvas over the page. Under it, two things in
+   this site are expensive and invisible: 22 backdrop blurs and two endless
+   background drifts. On a phone they are most of the dropped frames. */
+
+html.theme-fx-running .ambient-orb {
+  animation-play-state: paused !important;
+}
+
+html.theme-fx-running *,
+html.theme-fx-running *::before,
+html.theme-fx-running *::after {
+  /* the panel colour stays, only the live blur stops */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* the header is the one place the blur is doing visible work against content
+   scrolling underneath it, so it keeps a solid fill instead of a blur */
+html.theme-fx-running .site-header {
+  background: var(--page) !important;
+}
+
+/* nothing should be able to animate on its own while the effect owns the screen */
+html.theme-fx-running *,
+html.theme-fx-running *::before,
+html.theme-fx-running *::after {
+  animation-play-state: paused !important;
+}
+
+/* ---- the dark palette, nudged toward the goo ------------------------------
+   The effect's ink is #080809: a shade darker than the dark page. Pulling the
+   page a little closer means the goo recedes into the theme rather than
+   revealing a slightly lighter page at the end. Keep this small - it is a
+   continuity fix, not a redesign. */
+
+[data-theme="dark"] {
+  --page: #0A0C0F;
+  --panel-solid: #101318;
+  --panel-solid-mobile: #171A1F;
+  --panel-popover: rgba(18, 21, 26, 0.95);
+  /* a touch more of the teal the goo leaves behind, so the dark page reads as
+     part of the same palette rather than a neutral one */
+  --wash-a: rgba(15, 118, 110, 0.13);
+}
+
+/* The inlined first-paint colours in index.html have to match, or the first
+   frame flashes the old page colour before the stylesheet lands. */

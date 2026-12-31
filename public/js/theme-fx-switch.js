@@ -1,84 +1,83 @@
-// theme-fx switch for the USARD tracker.
+// The theme switch animation. Pinned to one commit so a library update cannot
+// change the live site without us choosing it.
 //
-// app.js imports { initThemeFx, isThemeFxActive } from this file, so the names and
-// the options below are a contract. Nothing in here may throw while loading: a
-// throw stops app.js and the whole page renders blank.
+// Contract with app.js:
+//   initThemeFx({ selector, setTheme })  - set up the switch
+//   isThemeFxActive()                    - true when the effect drives the toggle,
+//                                          so the header must not toggle by itself
 //
-// The site's own theme lives in data-theme on <html> and localStorage "usard-theme",
-// and app.js owns both through setTheme(). So the effect never touches either - it
-// calls the setter it is handed.
-//
-// Three rough edges in the library are handled here:
-//   1. it starts a "peek" on pointerdown and hands it to the click, so a tap that
-//      does not land as a clean click leaves the run half-started and later clicks
-//      only reverse a dead one;
-//   2. its first run needs a screenshot of the page, so a click that arrives before
-//      that screenshot exists animates with nothing to tear;
-//   3. if a run never finishes, the library stays busy and the switch looks dead.
-//
-// So: no peek, no animation until the capture has had time, a watchdog that
-// remounts if a run stalls, and a plain instant toggle whenever the effect is not
-// ready. The button never needs a second tap.
+// Nothing here may throw while loading. A module that fails to link stops app.js
+// and the whole page renders blank, which is exactly what happened before.
 
 const CDN = "https://cdn.jsdelivr.net/gh/SiddDevZ/theme-fx@1e4bc8b27f0e9c7e1ba8c450c3d0b3049199e0b0/src";
-const STALL_MS = 12000; // a run that has not changed the theme by now is stuck
-const WARM_MS = 2500;   // let the page capture finish before animating at all
 
-let create = null;   // the library's themeSwitch factory
-let effect = null;   // the venom effect, with its peek switched off
-let fx = null;       // the live switch
-let armed = false;   // worth animating yet
-let running = false; // our own guard, independent of the library's
-let selector = null;
-let setTheme = null;
-let button = null;
+const WARM_MS = 2500;  // let the page capture finish before animating at all
+const STALL_MS = 12000; // a run that has not landed the theme by now is stuck
 
-/** True when the effect is in charge, so the header must not toggle by itself. */
-export function isThemeFxActive() {
-  return Boolean(fx && armed);
+let active = false;
+let controller = null;
+let running = false;
+
+// While the effect runs, the page is being painted over by a full-screen canvas.
+// Two things in this site cost a lot during that: 22 backdrop blurs and two
+// infinite background animations. Neither is visible under the goo, so both stop.
+function busy(on) {
+  document.documentElement.classList.toggle("theme-fx-running", on);
 }
 
-function findButton() {
-  if (!selector) return null;
-  button = document.querySelector(selector);
-  return button;
+// The effect draws a full-page capture through WebGL. On a weak phone that is a
+// slideshow, so it simply does not run there and the site's own cross-fade does.
+function canAffordIt() {
+  const cores = navigator.hardwareConcurrency || 4;
+  const memory = navigator.deviceMemory || 4;
+  if (cores < 4 || memory < 4) return false;
+  if (navigator.connection && navigator.connection.saveData) return false;
+  return true;
 }
 
-function mount() {
-  if (!create || !effect) return;
-  const el = findButton();
-  if (!el) return;
+function hasWebGL2Float() {
   try {
-    fx?.destroy();
-  } catch {}
-  fx = create(el, {
-    effect,
-    // the site's own setter writes usard-theme, sets data-theme and syncs the favicon
-    flip: (dark) => setTheme(dark ? "dark" : "light"),
-  });
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true });
+    if (!gl) return false;
+    const ok = Boolean(
+      gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")
+    );
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 // A stalled run leaves its canvas behind and the library's state busy, so remount
-// rather than wait for it: the next tap then animates normally.
-function recover() {
+// rather than wait: the next tap then animates normally.
+function recover(selector, setTheme, wanted) {
   for (const canvas of document.querySelectorAll("canvas")) {
     if (canvas.style.zIndex === "2147483000") canvas.remove();
   }
-  mount();
+  try { controller?.destroy(); } catch { /* ignore */ }
+  controller = null;
   running = false;
+  busy(false);
+  if (setTheme) setTheme(wanted);
+  start(selector, setTheme);
 }
 
-// Watch the theme itself, not the promise: the effect's promise settles at once.
-function watch() {
+// Watch the theme itself, not the promise: the effect's promise settles at once
+// and tells you nothing about whether the animation finished.
+function watch(selector, setTheme) {
   const before = document.documentElement.getAttribute("data-theme");
   const started = performance.now();
+  const wanted = before === "dark" ? "light" : "dark";
   const tick = () => {
     if (document.documentElement.getAttribute("data-theme") !== before) {
       running = false;
+      busy(false);
       return;
     }
     if (performance.now() - started > STALL_MS) {
-      recover();
+      recover(selector, setTheme, wanted);
       return;
     }
     setTimeout(tick, 200);
@@ -86,62 +85,63 @@ function watch() {
   setTimeout(tick, 300);
 }
 
-export function initThemeFx(options = {}) {
+export function isThemeFxActive() {
+  return active;
+}
+
+function start(selector, setTheme) {
+  if (controller) return;
+  Promise.all([import(`${CDN}/index.js`), import(`${CDN}/venom.js`)])
+    .then(([fx, venom]) => {
+      // hold() is what switches the library's pointerdown "peek" on. Leaving it
+      // empty keeps every run on one path - click, play, finish - which is what
+      // stops the effect needing a second tap.
+      const effect = { ...venom.default, hold() {} };
+      controller = fx.themeSwitch(selector, {
+        effect,
+        // the site keeps its theme in data-theme, not in a class
+        attribute: "data-theme",
+        speed: 1,
+        flip: (dark) => setTheme(dark ? "dark" : "light"),
+      });
+
+      // Observe only: the library plays the effect, this just starts the watchdog.
+      document.addEventListener(
+        "click",
+        (event) => {
+          if (!active || running) return;
+          const target = event.target instanceof Element ? event.target : null;
+          if (!target || !target.closest(selector)) return;
+          running = true;
+          busy(true);
+          watch(selector, setTheme);
+        },
+        true
+      );
+
+      // Only now is the effect worth playing: before this the page has not been
+      // captured, so a click would tear at nothing and look broken.
+      setTimeout(() => {
+        active = true;
+      }, WARM_MS);
+    })
+    .catch(() => {
+      // CDN unreachable: active stays false and the header's own toggle keeps
+      // working, so the button is never dead.
+      active = false;
+      controller = null;
+    });
+}
+
+export async function initThemeFx({ selector, setTheme } = {}) {
   try {
-    selector = options.selector || '.site-header [data-action="theme"]';
-    setTheme = typeof options.setTheme === "function" ? options.setTheme : null;
-    if (!setTheme) return;
-
-    // Observe only. The library has its own listener and plays the effect; this
-    // one exists to start the watchdog and must never stop the click.
-    document.addEventListener(
-      "click",
-      (event) => {
-        if (!isThemeFxActive() || running) return;
-        const target = event.target instanceof Element ? event.target : null;
-        if (!target || !target.closest(selector)) return;
-        running = true;
-        watch();
-      },
-      true,
-    );
-
-    const load = () => {
-      Promise.all([import(`${CDN}/index.js`), import(`${CDN}/venom.js`)])
-        .then(([mod, venom]) => {
-          create = mod.themeSwitch;
-          // hold() is what turns the pointerdown peek on. Leaving it empty keeps
-          // every run on one deterministic path: click, play, finish.
-          effect = { ...venom.default, hold() {} };
-          // the header is rendered on the first route, so the button may not exist
-          // yet. Wait for it rather than giving up: without a button the effect
-          // never activates and the switch stays an instant toggle.
-          let tries = 0;
-          const attach = () => {
-            mount();
-            if (fx) {
-              setTimeout(() => {
-                armed = true;
-              }, WARM_MS);
-              return;
-            }
-            if (++tries < 40) setTimeout(attach, 250);
-          };
-          attach();
-        })
-        .catch(() => {
-          // CDN unreachable: isThemeFxActive stays false and the header's own
-          // toggle keeps working, so the button is never dead.
-          fx = null;
-        });
-    };
-
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(load, { timeout: 1500 });
-    } else {
-      setTimeout(load, 400);
-    }
+    if (!selector || typeof setTheme !== "function") return false;
+    if (controller) return false;
+    if (!canAffordIt() || !hasWebGL2Float()) return false;
+    start(selector, setTheme);
+    return true;
   } catch {
-    // never take the page down with it
+    active = false;
+    return false;
   }
 }

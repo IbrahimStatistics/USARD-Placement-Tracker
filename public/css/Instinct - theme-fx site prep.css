@@ -1,0 +1,53 @@
+/* Append to public/css/base.css.
+   Everything here exists to make the venom switch land cleanly and to stop the
+   page fighting it for frames. Nothing changes how the site looks when the
+   effect is not running. */
+
+/* ---- while the effect runs -------------------------------------------------
+   The effect paints a full-screen canvas over the page. Under it, two things in
+   this site are expensive and invisible: 22 backdrop blurs and two endless
+   background drifts. On a phone they are most of the dropped frames. */
+
+html.theme-fx-running .ambient-orb {
+  animation-play-state: paused !important;
+}
+
+html.theme-fx-running *,
+html.theme-fx-running *::before,
+html.theme-fx-running *::after {
+  /* the panel colour stays, only the live blur stops */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* the header is the one place the blur is doing visible work against content
+   scrolling underneath it, so it keeps a solid fill instead of a blur */
+html.theme-fx-running .site-header {
+  background: var(--page) !important;
+}
+
+/* nothing should be able to animate on its own while the effect owns the screen */
+html.theme-fx-running *,
+html.theme-fx-running *::before,
+html.theme-fx-running *::after {
+  animation-play-state: paused !important;
+}
+
+/* ---- the dark palette, nudged toward the goo ------------------------------
+   The effect's ink is #080809: a shade darker than the dark page. Pulling the
+   page a little closer means the goo recedes into the theme rather than
+   revealing a slightly lighter page at the end. Keep this small - it is a
+   continuity fix, not a redesign. */
+
+[data-theme="dark"] {
+  --page: #0A0C0F;
+  --panel-solid: #101318;
+  --panel-solid-mobile: #171A1F;
+  --panel-popover: rgba(18, 21, 26, 0.95);
+  /* a touch more of the teal the goo leaves behind, so the dark page reads as
+     part of the same palette rather than a neutral one */
+  --wash-a: rgba(15, 118, 110, 0.13);
+}
+
+/* The inlined first-paint colours in index.html have to match, or the first
+   frame flashes the old page colour before the stylesheet lands. */
