@@ -179,4 +179,5 @@ const router = createRouter({
   },
 });
 
+installPrintHandlers();
 attachSwipeNavigation({ mainEl, navigate: (href) => router.navigate(href) });

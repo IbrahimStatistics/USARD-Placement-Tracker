@@ -20,9 +20,12 @@ const COLUMNS = [
   { key: "post_date", label: "Post Date", cls: "col-date" },
 ];
 
-export function renderPrint(root) {
+export function renderPrint(root, rangeOverride = null) {
   const defaults = { sort: "name", dir: "asc", limit: 100 };
-  const state = readState(window.location.search, defaults);
+  const baseState = readState(window.location.search, defaults);
+  const state = rangeOverride
+    ? { ...baseState, ...rangeOverride }
+    : baseState;
   const controller = new AbortController();
 
   root.className = "container page-main print-main";

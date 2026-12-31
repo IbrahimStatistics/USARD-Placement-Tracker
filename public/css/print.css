@@ -350,6 +350,12 @@
 /* Inside a page, everything is ink on paper: no surfaces, no fills, no colours
    that only work in one theme. Hairlines separate, nothing is boxed heavily. */
 .print-page {
+  --page: #FFFFFF;
+  --panel: #FFFFFF;
+  --panel-solid: #FFFFFF;
+  --panel-solid-mobile: #FFFFFF;
+  --panel-popover: #FFFFFF;
+  --row-hover: #FFFFFF;
   --text: #111111;
   --text-2: #222222;
   --text-3: #333333;
@@ -358,6 +364,24 @@
   --surface: #FFFFFF;
   --surface-2: #FFFFFF;
   color: #111111;
+}
+
+.print-page .data-table,
+.print-page .data-table thead,
+.print-page .data-table tbody,
+.print-page .data-table tfoot,
+.print-page .data-table tr,
+.print-page .data-table th,
+.print-page .data-table td,
+.print-page .print-table,
+.print-page .print-table thead,
+.print-page .print-table tbody,
+.print-page .print-table tfoot,
+.print-page .print-table tr,
+.print-page .print-table th,
+.print-page .print-table td {
+  background: #FFFFFF !important;
+  color: #111111 !important;
 }
 
 .print-page .panel,
@@ -476,17 +500,386 @@
   margin: 0 0 0.9mm;
 }
 
+/* --- Timeline print layout: compact inline names, keep headings attached --- */
+
 .print-page .timeline-item,
 .print-page .timeline-drive {
   border: 0;
   padding: 0;
-  margin: 0 0 1.4mm;
+  margin: 0 0 1.2mm;
   background: #FFFFFF !important;
 }
 
 .print-page .timeline-drive-head {
   margin: 0;
   font-weight: 700;
+}
+
+.print-page .name-btn,
+.print-page .link-btn {
+  display: inline !important;
+  border: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  color: #111111 !important;
+  text-decoration: none !important;
+  font: inherit !important;
+}
+
+.print-page .tl-print-year {
+  margin: 0.6mm 0 0.5mm;
+  padding-bottom: 0.4mm;
+  border-bottom: 0.9pt solid #111111;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.print-page .tl-print-month {
+  margin: 0.4mm 0 0.3mm;
+  font-size: 8.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #333333;
+}
+
+.print-page .tl-print-date-group {
+  margin: 0 0 0.7mm;
+}
+
+.print-page .tl-print-date {
+  font-size: 8px;
+  font-weight: 700;
+  color: #111111;
+  margin: 0 0 0.2mm;
+}
+
+.print-page .tl-print-drives {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 2.5mm;
+}
+
+.print-page .tl-print-drive {
+  margin: 0 0 0.35mm;
+  font-size: 7.8px;
+  line-height: 1.24;
+  color: #222222;
+}
+
+.print-doc-timeline .print-block {
+  margin-bottom: 1.4mm;
+}
+
+.print-doc-timeline .print-block--heading {
+  margin-bottom: 0.6mm;
+}
+
+.print-co-full th,
+.print-co-full td {
+  height: 5.5mm;
+  font-size: 8px;
+  padding: 0 1.2mm;
+}
+
+.print-co-full .print-company-cell .company-logo-plate,
+.print-co-full .print-company-cell .company-logo-img {
+  width: 4.3mm;
+  height: 4.3mm;
+  flex: 0 0 4.3mm;
+}
+
+.print-page .tl-print-drive-head {
+  color: #111111;
+}
+
+.print-page .tl-print-names {
+  display: inline;
+  color: #333333;
+}
+
+.print-block--heading {
+  margin-bottom: 1.2mm;
+}
+
+.print-block--heading,
+.print-page h1,
+.print-page h2,
+.print-page h3,
+.print-page h4,
+.print-page .print-block-title,
+.print-page .tl-print-year,
+.print-page .tl-print-month,
+.print-page .tl-print-date {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+/* Range row in the print chooser sheet */
+.print-sheet-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.print-sheet-range .field {
+  margin: 0;
+}
+
+/* Company logos inside print tables */
+.print-company-cell {
+  display: flex;
+  align-items: center;
+  gap: 1.8mm;
+  min-width: 0;
+}
+
+.print-company-cell .company-logo-plate {
+  flex: 0 0 5mm;
+  width: 5mm;
+  height: 5mm;
+  border-radius: 1.2mm;
+  border: 0.4pt solid #B9C0C9;
+  background: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.print-company-cell .company-logo-img {
+  width: 5mm;
+  height: 5mm;
+  max-height: none;
+  object-fit: contain;
+  display: block;
+}
+
+.print-company-cell .company-logo-initials {
+  font-size: 6px;
+  font-weight: 700;
+  color: #111111 !important;
+  line-height: 1;
+}
+
+.print-company-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Overview Layout B: 3 A4 pages, black and grey only */
+.print-page {
+  --chart-donut-1: #111111;
+  --chart-donut-2: #4B5563;
+  --chart-donut-3: #6B7280;
+  --chart-donut-4: #9CA3AF;
+  --chart-donut-5: #D1D5DB;
+  --chart-bar-muted: #9CA3AF;
+  --chart-grid: #D1D5DB;
+}
+
+.print-ov-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.8mm;
+}
+
+.print-ov-pkgs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.8mm;
+}
+
+.print-ov-kpi {
+  border: 0.5pt solid #B9C0C9;
+  padding: 1.6mm 2mm;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4mm;
+  min-width: 0;
+  background: #FFFFFF;
+}
+
+.print-ov-kpi-label {
+  font-size: 7px;
+  color: #333333;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.print-ov-kpi-val {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #111111;
+}
+
+.print-ov-kpi-note {
+  font-size: 6.5px;
+  color: #444444;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.print-ov-rank th,
+.print-ov-rank td {
+  height: 7.45mm;
+  font-size: 8.5px;
+}
+
+.print-table .col-rank-num { width: 8mm; }
+.print-table .col-rank-offers { width: 14mm; }
+.print-table .col-rank-stu { width: 15mm; }
+.print-table .col-rank-share { width: 14mm; }
+.print-table .col-rank-date { width: 22mm; }
+
+.print-ov-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4mm;
+}
+
+.print-ov-pair .print-table th,
+.print-ov-pair .print-table td,
+.print-ov-batches .print-table th,
+.print-ov-batches .print-table td,
+.print-ov-pct .print-table th,
+.print-ov-pct .print-table td {
+  height: 5.2mm;
+  font-size: 7.8px;
+  padding: 0 1.1mm;
+}
+
+.print-ov-pair .print-table tfoot th,
+.print-ov-pair .print-table tfoot td,
+.print-ov-pct .print-table tfoot th,
+.print-ov-pct .print-table tfoot td {
+  border-top: 0.8pt solid #111111;
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.print-ov-pct .matrix-footnote {
+  margin: 1.2mm 0 0;
+  font-size: 7.5px;
+  color: #333333;
+}
+
+.print-ov-charts-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3.5mm;
+}
+
+.print-ov-chart .chart-card {
+  border: 0.5pt solid #B9C0C9 !important;
+  padding: 2mm 2.5mm !important;
+  gap: 1.2mm;
+}
+
+.print-ov-chart .chart-head {
+  margin-bottom: 0.6mm;
+}
+
+.print-ov-chart .chart-title {
+  font-size: 8.5px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.print-ov-chart .chart-caption {
+  font-size: 7px;
+  color: #444444;
+  margin: 0;
+}
+
+.print-ov-chart .chart-svg-wrap {
+  display: block !important;
+  overflow: visible !important;
+}
+
+.print-ov-chart .chart-svg {
+  width: 100%;
+  max-height: 45mm;
+  height: auto;
+  display: block;
+}
+
+.print-ov-chart .chart-svg--donut {
+  max-width: 39mm;
+  max-height: 39mm;
+  margin: 0 auto;
+}
+
+.print-ov-chart .chart-donut-arc-label {
+  fill: #FFFFFF !important;
+  font-size: 9px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(17, 17, 17, 0.72);
+  stroke-width: 2px;
+}
+
+.print-ov-chart .chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8mm 2.5mm;
+  font-size: 7px;
+  color: #222222;
+}
+
+.print-ov-chart .chart-swatch {
+  width: 2.4mm;
+  height: 2.4mm;
+  border-radius: 0.4mm;
+  border: 0.3pt solid #111111;
+}
+
+.print-ov-chart .chart-bar-accent { fill: #111111 !important; }
+.print-ov-chart .chart-bar-muted { fill: #9CA3AF !important; }
+.print-ov-chart .chart-line { stroke: #111111 !important; stroke-width: 2; }
+.print-ov-chart .chart-dot { fill: #111111 !important; }
+.print-ov-chart .chart-grid-line { stroke: #D1D5DB !important; }
+.print-ov-chart .chart-axis-text,
+.print-ov-chart .chart-value-text { fill: #111111 !important; font-size: 11px; }
+
+.print-ov-line .chart-svg {
+  max-height: 60mm;
+}
+
+.print-ov-recent .print-table th,
+.print-ov-recent .print-table td {
+  height: 6.2mm;
+  font-size: 8px;
+}
+
+.print-page--ov1 .print-page-body,
+.print-page--ov2 .print-page-body,
+.print-page--ov3 .print-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.8mm;
+}
+
+.print-page--ov1 .print-block,
+.print-page--ov2 .print-block,
+.print-page--ov3 .print-block {
+  margin-bottom: 0;
+}
+
+.print-page--ov1 .print-ov-rank-block {
+  flex: 1 1 auto;
+}
+
+.print-page--ov3 .print-ov-recent {
+  flex: 1 1 auto;
 }
 
 .print-page img {

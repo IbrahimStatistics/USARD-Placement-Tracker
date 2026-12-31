@@ -90,7 +90,15 @@ export function patchKeyedList(container, items, keyFn, htmlFn, sigMap, keyAttr 
   }
 }
 
-export function renderMatrixTable({ items, mode, caption, state = {} }) {
+function formatOneDecimalPct(students, rosterSize) {
+  return `${((Number(students) * 100) / Number(rosterSize)).toFixed(1)}%`;
+}
+
+function naCellHtml(label = "Branch roster not loaded") {
+  return `<span class="muted" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">n/a</span>`;
+}
+
+export function renderMatrixTable({ items, batchTotals = null, branchTotals = null, mode, caption, state = {} }) {
   const batches = [...new Set(items.map((i) => i.batch ?? null))].sort((a, b) => {
     if (a === null) return 1;
     if (b === null) return -1;
@@ -103,6 +111,18 @@ export function renderMatrixTable({ items, mode, caption, state = {} }) {
   });
   const map = new Map();
   for (const it of items) map.set(`${it.branch ?? "__NULL__"}|${it.batch ?? "__NULL__"}`, it);
+
+  const batchTotalMap = new Map();
+  if (Array.isArray(batchTotals)) {
+    for (const bt of batchTotals) batchTotalMap.set(bt.batch ?? null, bt);
+  }
+  const branchTotalMap = new Map();
+  if (Array.isArray(branchTotals)) {
+    for (const brt of branchTotals) branchTotalMap.set(brt.branch ?? null, brt);
+  }
+
+  let hasNa = false;
+  const valueKey = mode === "offers" ? "offers" : "students";
 
   const headCols = batches.map((b) => {
     if (b === null) return `<th scope="col" class="col-num"><span class="muted">Unspecified</span></th>`;
@@ -117,38 +137,104 @@ export function renderMatrixTable({ items, mode, caption, state = {} }) {
     const cells = batches.map((b) => {
       const rec = map.get(`${br ?? "__NULL__"}|${b ?? "__NULL__"}`);
       if (!rec) return `<td class="col-num"><span class="muted" aria-label="None">—</span></td>`;
-      rowTotal += rec.students;
+      rowTotal += Number(rec[valueKey] || 0);
       if (mode === "percent") {
-        if (!rec.placement_share_available) {
-          return `<td class="col-num"><span class="muted" title="Roster size not configured" aria-label="Roster size not configured">—</span></td>`;
+        if (!rec.placement_share_available || !(Number(rec.roster_size) > 0)) {
+          hasNa = true;
+          return `<td class="col-num">${naCellHtml("Branch roster not loaded")}</td>`;
         }
-        return `<td class="col-num">${escapeHtml(rec.placement_share_percentage)}%</td>`;
+        const pct = Number.isFinite(Number(rec.placement_share_percentage))
+          ? `${Number(rec.placement_share_percentage).toFixed(1)}%`
+          : formatOneDecimalPct(rec.students, rec.roster_size);
+        return `<td class="col-num" title="${escapeHtml(`${rec.students} of ${rec.roster_size} students`)}">${escapeHtml(pct)}</td>`;
       }
       if (br !== null && b !== null) {
-        return `<td class="col-num"><a class="matrix-cell-link" href="${escapeHtml(hrefWith("/students", state, {}, { branch: br, batch: b }))}">${rec.students}</a></td>`;
+        return `<td class="col-num"><a class="matrix-cell-link" href="${escapeHtml(hrefWith("/students", state, {}, { branch: br, batch: b }))}">${rec[valueKey]}</a></td>`;
       }
-      return `<td class="col-num">${rec.students}</td>`;
+      return `<td class="col-num">${rec[valueKey]}</td>`;
     }).join("");
-    const totalCell = mode === "percent" ? `<td class="col-num"><span class="muted">—</span></td>` : `<td class="col-num"><strong>${rowTotal}</strong></td>`;
+
+    let totalCell;
+    if (mode === "percent") {
+      const bt = branchTotalMap.get(br);
+      let branchPct = null;
+      let branchTitle = "Branch roster not loaded";
+      if (bt && bt.placement_share_available && Number(bt.roster_size) > 0) {
+        branchPct = Number.isFinite(Number(bt.placement_share_percentage))
+          ? `${Number(bt.placement_share_percentage).toFixed(1)}%`
+          : formatOneDecimalPct(bt.students, bt.roster_size);
+        branchTitle = `${bt.students} of ${bt.roster_size} students`;
+      } else if (br !== null) {
+        const nonNullBatches = batches.filter((b) => b !== null);
+        let stuSum = 0;
+        let rosSum = 0;
+        let allKnown = nonNullBatches.length > 0;
+        for (const b of nonNullBatches) {
+          const rec = map.get(`${br}|${b}`);
+          if (!rec) { allKnown = false; break; }
+          if (!rec.placement_share_available || !(Number(rec.roster_size) > 0)) { allKnown = false; break; }
+          stuSum += Number(rec.students || 0);
+          rosSum += Number(rec.roster_size || 0);
+        }
+        if (allKnown && rosSum > 0) {
+          branchPct = formatOneDecimalPct(stuSum, rosSum);
+          branchTitle = `${stuSum} of ${rosSum} students`;
+        }
+      }
+      if (branchPct !== null) {
+        totalCell = `<td class="col-num" title="${escapeHtml(branchTitle)}"><strong>${escapeHtml(branchPct)}</strong></td>`;
+      } else {
+        hasNa = true;
+        totalCell = `<td class="col-num">${naCellHtml("Branch roster not loaded")}</td>`;
+      }
+    } else {
+      totalCell = `<td class="col-num"><strong>${rowTotal}</strong></td>`;
+    }
     return `<tr><th scope="row">${brLabel}</th>${cells}${totalCell}</tr>`;
   }).join("");
 
+  let knownBatchStuSum = 0;
+  let knownBatchRosterSum = 0;
   const colTotals = batches.map((b) => {
-    if (mode === "percent") return `<td class="col-num"><span class="muted">—</span></td>`;
-    const sum = items.filter((i) => (i.batch ?? null) === b).reduce((acc, i) => acc + i.students, 0);
+    if (mode === "percent") {
+      const bt = batchTotalMap.get(b);
+      if (b !== null && bt && bt.placement_share_available && Number(bt.roster_size) > 0) {
+        knownBatchStuSum += Number(bt.students || 0);
+        knownBatchRosterSum += Number(bt.roster_size || 0);
+        const pct = formatOneDecimalPct(bt.students, bt.roster_size);
+        return `<td class="col-num" title="${escapeHtml(`${bt.students} of ${bt.roster_size} students`)}"><strong>${escapeHtml(pct)}</strong></td>`;
+      }
+      hasNa = true;
+      return `<td class="col-num">${naCellHtml("Batch roster not loaded")}</td>`;
+    }
+    const sum = items.filter((i) => (i.batch ?? null) === b).reduce((acc, i) => acc + Number(i[valueKey] || 0), 0);
     return `<td class="col-num"><strong>${sum}</strong></td>`;
   }).join("");
-  const grandTotal = items.reduce((acc, i) => acc + i.students, 0);
-  const footRow = mode === "percent"
-    ? ""
-    : `<tfoot><tr><th scope="row">Total</th>${colTotals}<td class="col-num"><strong>${grandTotal}</strong></td></tr></tfoot>`;
+
+  let grandTotalCell;
+  if (mode === "percent") {
+    if (knownBatchRosterSum > 0) {
+      grandTotalCell = `<td class="col-num" title="${escapeHtml(`${knownBatchStuSum} of ${knownBatchRosterSum} students`)}"><strong>${escapeHtml(formatOneDecimalPct(knownBatchStuSum, knownBatchRosterSum))}</strong></td>`;
+    } else {
+      hasNa = true;
+      grandTotalCell = `<td class="col-num">${naCellHtml("Batch roster not loaded")}</td>`;
+    }
+  } else {
+    const grandTotal = items.reduce((acc, i) => acc + Number(i[valueKey] || 0), 0);
+    grandTotalCell = `<td class="col-num"><strong>${grandTotal}</strong></td>`;
+  }
+
+  const footRow = `<tfoot><tr><th scope="row">Total</th>${colTotals}${grandTotalCell}</tr></tfoot>`;
+  const footnote = mode === "percent"
+    ? `<p class="matrix-footnote muted">Batch totals use the full batch roster.${hasNa ? " Per-branch percentages appear when per-branch roster counts are loaded." : ""}</p>`
+    : "";
 
   return `<div class="table-wrap"><table class="data-table">
     <caption class="sr-only">${escapeHtml(caption)}</caption>
     <thead><tr><th scope="col">Branch</th>${headCols}<th scope="col" class="col-num">Total</th></tr></thead>
     <tbody>${bodyRows}</tbody>
     ${footRow}
-  </table></div>`;
+  </table></div>${footnote}`;
 }
 
 export function studentTrHtml(s) {

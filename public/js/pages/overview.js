@@ -301,8 +301,8 @@ export function renderOverview(root) {
 
     Promise.all([getJson("/api/breakdown", params, signal), fadeP]).then(([data]) => {
       if (aborted || signal.aborted) return;
-      root.querySelector("#ov-grid-students").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, mode: "students", caption: "Distinct students placed by branch and batch", state })}`;
-      root.querySelector("#ov-grid-percent").innerHTML = `<div class="panel-head"><h2 class="section-title">Placement percentage grid</h2><span class="muted" style="font-size:var(--text-sm)">Placed distinct students divided by total branch students</span></div>${renderMatrixTable({ items: data.items, mode: "percent", caption: "Placement percentage by branch and batch", state })}`;
+      root.querySelector("#ov-grid-students").innerHTML = `<div class="panel-head"><h2 class="section-title">Branch by batch (students placed)</h2></div>${renderMatrixTable({ items: data.items, batchTotals: data.batch_totals, branchTotals: data.branch_totals, mode: "students", caption: "Distinct students placed by branch and batch", state })}`;
+      root.querySelector("#ov-grid-percent").innerHTML = `<div class="panel-head"><h2 class="section-title">Placement percentage grid</h2><span class="muted" style="font-size:var(--text-sm)">Placed distinct students divided by total branch students</span></div>${renderMatrixTable({ items: data.items, batchTotals: data.batch_totals, branchTotals: data.branch_totals, mode: "percent", caption: "Placement percentage by branch and batch", state })}`;
       if (isFilterReload) { fadeIn(root.querySelector("#ov-grid-students")); fadeIn(root.querySelector("#ov-grid-percent")); }
     }).catch((err) => {
       if (aborted || err?.name === "AbortError") return;

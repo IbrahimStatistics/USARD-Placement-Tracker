@@ -123,6 +123,7 @@ export function donutChartSvg({ rows, labelKey, valueKey, filterType = "", rawLa
   const colors = ["var(--chart-donut-1)", "var(--chart-donut-2)", "var(--chart-donut-3)", "var(--chart-donut-4)", "var(--chart-donut-5)"];
   let offset = 0;
 
+  const arcLabels = [];
   const slices = rows.map((row, idx) => {
     const lbl = row[labelKey] || "Unspecified";
     const filterVal = rawLabelKey ? (row[rawLabelKey] ?? "") : (row[labelKey] ?? "");
@@ -132,6 +133,12 @@ export function donutChartSvg({ rows, labelKey, valueKey, filterType = "", rawLa
     const len = frac * circ;
     const pct = Math.round(frac * 100);
     const valText = `${val} ${val === 1 ? "offer" : "offers"} (${pct}%)`;
+    const midAngle = ((offset + len / 2) / circ) * 2 * Math.PI - Math.PI / 2;
+    if (frac >= 0.06) {
+      const lx = cx + r * Math.cos(midAngle);
+      const ly = cy + r * Math.sin(midAngle);
+      arcLabels.push(`<text class="chart-donut-arc-label" x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="middle" aria-hidden="true">${pct}%</text>`);
+    }
     const seg = `<circle class="chart-slice" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors[idx] || colors[4]}" stroke-width="${strokeW}" stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" data-chart-mark data-mark-label="${escapeHtml(lbl)}" data-mark-value="${escapeHtml(valText)}" data-mark-filter-type="${isFilterable ? escapeHtml(filterType) : ""}" data-mark-filter-val="${isFilterable ? escapeHtml(String(filterVal)) : ""}" role="${isFilterable ? "button" : "img"}" tabindex="-1" aria-label="${escapeHtml(`${lbl}: ${valText}`)}"/>`;
     offset += len;
     return seg;
@@ -145,6 +152,7 @@ export function donutChartSvg({ rows, labelKey, valueKey, filterType = "", rawLa
 
   return `<svg class="chart-svg chart-svg--donut" viewBox="0 0 200 200" role="img" aria-label="${escapeHtml(ariaLabel)}">
     ${slices}
+    ${arcLabels.join("")}
     <text class="chart-value-text" x="${cx}" y="${cy + 5}" text-anchor="middle" style="font-size:18px;font-weight:700">${total}</text>
   </svg><div class="chart-legend" style="justify-content:center">${legend}</div>`;
 }

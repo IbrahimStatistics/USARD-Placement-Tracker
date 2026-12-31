@@ -6,6 +6,7 @@ import { renderAbout } from "./pages/about.js";
 import { renderPrint } from "./pages/print.js";
 import { renderNotFound } from "./pages/notfound.js";
 import { playPageEnter, prefersReducedMotion } from "./components/motion.js";
+import { clearPrintDocument } from "./components/printdoc.js";
 
 const PUBLIC_ROUTES = [
   { name: "overview", pattern: /^\/$/, render: renderOverview },
@@ -52,6 +53,7 @@ export function createRouter({ onRoute }) {
 
     const prevCleanup = cleanup;
     cleanup = null;
+    clearPrintDocument();
     if (typeof prevCleanup === "function") {
       try { prevCleanup(); } catch { /* ignore */ }
     }

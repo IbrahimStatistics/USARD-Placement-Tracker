@@ -1,33 +1,50 @@
-import { escapeHtml, formatActiveFilters, formatDate } from "../format.js";
+import { getJson, peekGet, prefetchGet } from "../api.js";
+import {
+  escapeHtml,
+  formatActiveFilters,
+  formatDash,
+  formatDate,
+  formatDateTimeAsDate,
+  formatLpa,
+  formatNumber,
+  formatPercent,
+  formatScopeLine,
+} from "../format.js";
 import { readState } from "../state.js";
 import { openDialog } from "./dialog.js";
+import { companyLogoHtml, getLogoManifestSync, loadLogoManifest } from "./logos.js";
+import { batchesTableHtml, recentOffersTableHtml, renderMatrixTable } from "./table.js";
+import {
+  renderBranchMixChart,
+  renderOverTimeChart,
+  renderPayChart,
+  renderRepeatRecruitersChart,
+  renderRolesChart,
+} from "../charts/charts.js";
+import { officialAveragePackage } from "../official-report.js";
 
 /**
  * One print document for the whole site.
  *
- * Every printable view is turned into the same kind of paper document: A4 pages
- * with a document header naming the view and the filters in force, a repeated
- * column header on every sheet of a table, a running title and "Page N of M" in
- * the footer, black on white, and no interactive chrome. The pagination is the
- * same measured one the placed-students sheet has used since c544ee1: rows are
- * one line at a fixed height, the chrome around them is measured once from a
- * probe laid out at the real 182mm width, and the rest is arithmetic.
- *
- * The document is built from the view that is actually on screen, so a print
- * control can only ever print the tab in front of the reader.
+ * Every printable view becomes A4 pages with a document header naming the view
+ * and the range in force, a repeated column header on multi-page tables, a
+ * running title and "Page N of M" in the footer, black and grey only, and no
+ * interactive chrome.
  */
 
 const PX_PER_MM = 96 / 25.4;
-// The gap between one block and the next, from .print-block's 3.4mm margin.
 const BLOCK_GAP = 13;
-// A4 portrait at 14mm margins is 182mm x 269mm. 267mm keeps two millimetres of
-// slack so a rounding difference can never spill a blank sheet.
 export const PAGE_PX = 267 * PX_PER_MM;
+export const CLEAR_FALLBACK_MS = 250;
 
 const DOC_SUB = "Unofficial student archive · not affiliated with USARD or its Training &amp; Placement Cell";
 const DOC_NOTE = "Expected compensation is a company- and role-level estimate, not a confirmed individual salary offer.";
 
-// Things that are a control on a screen and never belong on paper.
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
 const CHROME = [
   "input", "select", "textarea", ".no-print", ".btn", ".pill-btn", ".chip-btn",
   ".filter-bar", ".filter-bar-desktop", ".page-actions", ".pagination",
@@ -64,8 +81,9 @@ export function printContHeadHtml(runningTitle) {
   return `<div class="print-cont-head">${escapeHtml(runningTitle)}</div>`;
 }
 
-export function printPageHtml({ head, body, runningTitle, index, total }) {
-  return `<section class="print-page" aria-label="Page ${index + 1} of ${total}"><div class="print-page-body">${head}${body}</div>${printFootHtml(runningTitle, index, total)}</section>`;
+export function printPageHtml({ head, body, runningTitle, index, total, pageClass = "" }) {
+  const cls = pageClass ? `print-page ${pageClass}` : "print-page";
+  return `<section class="${cls}" aria-label="Page ${index + 1} of ${total}"><div class="print-page-body">${head}${body}</div>${printFootHtml(runningTitle, index, total)}</section>`;
 }
 
 export function createPrintProbe() {
@@ -75,19 +93,25 @@ export function createPrintProbe() {
   return probe;
 }
 
-/** Lay a fragment out at the real page width and report the height it takes. */
 export function measureHtml(probe, html) {
   probe.innerHTML = `<section class="print-page"><div class="print-page-body">${html}</div></section>`;
   return probe.firstElementChild.firstElementChild;
 }
 
-/** Height a block of content takes on a page, measured at the real page width. */
 function measureBlock(probe, html) {
   const body = measureHtml(probe, `<div class="print-block">${html}</div>`);
   return body.firstElementChild.getBoundingClientRect().height;
 }
 
-/* --- Turning a view into printable flow items ------------------------------ */
+function stripLoading(html) {
+  return String(html || "").replace(/\s+loading="lazy"/g, "").replace(/\s+decoding="async"/g, "");
+}
+
+function printRangeLabel({ batch = "", branch = "" } = {}) {
+  return formatScopeLine({ batch, branch });
+}
+
+/* --- Turning a DOM view into printable flow items -------------------------- */
 
 function headingText(el) {
   const h = el.matches("h1, h2, h3, h4") ? el : el.querySelector("h1, h2, h3, h4, .section-title, .chart-title");
@@ -96,27 +120,25 @@ function headingText(el) {
 
 function isPureHeading(el) {
   if (el.matches("h1, h2, h3, h4")) return true;
+  if (el.matches(".tl-node--year, .tl-node--month")) return true;
   return el.matches(".panel-head, .chart-head, .section-head") && !el.querySelector("table, p:not(.muted)");
 }
 
 function tableItem(el, table, caption) {
   const thead = table.querySelector("thead");
   const body = table.querySelector("tbody") || table;
+  const tfoot = table.querySelector("tfoot");
   const rows = [...body.rows].map((r) => r.outerHTML);
   return {
     kind: "table",
     caption,
     theadHtml: thead ? thead.outerHTML : "",
+    tfootHtml: tfoot ? tfoot.outerHTML : "",
     rows,
     text: caption,
   };
 }
 
-/**
- * Flatten a view into items in reading order. A container that holds a table is
- * opened up so its heading becomes the table's caption, its table becomes a
- * splittable table item, and anything else it holds stays in place as a block.
- */
 function flowItems(container, caption = "", depth = 0) {
   const out = [];
   for (const child of [...container.children]) {
@@ -126,7 +148,15 @@ function flowItems(container, caption = "", depth = 0) {
     if (!table) {
       const text = (child.textContent || "").replace(/\s+/g, " ").trim();
       if (!text && !child.querySelector("img, figure, svg, hr")) continue;
-      out.push({ kind: "block", html: child.outerHTML, text, heading: head, pureHeading: isPureHeading(child), groupCaption: cap });
+      out.push({
+        kind: "block",
+        html: child.outerHTML,
+        text,
+        heading: head,
+        pureHeading: isPureHeading(child),
+        keepWithNext: isPureHeading(child),
+        groupCaption: cap,
+      });
       continue;
     }
     if (child.tagName === "TABLE" || depth >= 3) {
@@ -135,8 +165,6 @@ function flowItems(container, caption = "", depth = 0) {
     }
     const sub = flowItems(child, cap, depth + 1);
     for (const item of sub) {
-      // The panel's own heading is printed as the table's caption, so it must not
-      // also appear as a block of its own above it.
       if (item.pureHeading && cap && (item.heading === cap || (item.text || "").startsWith(cap))) continue;
       out.push(item);
     }
@@ -146,18 +174,14 @@ function flowItems(container, caption = "", depth = 0) {
 
 function stripChrome(root) {
   root.querySelectorAll(CHROME).forEach((n) => n.remove());
-  // A row that happens to be a button on screen (a student in a company, a
-  // company in a list) is still a row on paper: keep what it says, drop the
-  // button. Removing it outright would delete the content with it.
+  // Inline student name buttons stay inline spans so Timeline names flow in a sentence.
   root.querySelectorAll("button").forEach((b) => {
-    const row = document.createElement("div");
-    row.className = b.className;
-    row.innerHTML = b.innerHTML;
-    b.replaceWith(row);
+    const isInline = b.classList.contains("name-btn") || b.classList.contains("link-btn") || Boolean(b.closest("p, .timeline-drive-names"));
+    const rep = document.createElement(isInline ? "span" : "div");
+    rep.className = b.className;
+    rep.innerHTML = b.innerHTML;
+    b.replaceWith(rep);
   });
-  // A chart on paper is its own table: the SVG is a dark-theme drawing that
-  // prints as a pale smudge, while the numbers behind it read perfectly in
-  // black and white. Every chart on the site already carries that table.
   root.querySelectorAll(".chart-card").forEach((card) => {
     const table = card.querySelector('[data-chart-view="table"]');
     if (table) table.hidden = false;
@@ -177,12 +201,11 @@ function stripChrome(root) {
   root.querySelectorAll("img").forEach((img) => {
     if (!img.getAttribute("alt")) img.setAttribute("alt", "");
     img.removeAttribute("loading");
+    img.removeAttribute("decoding");
   });
   root.querySelectorAll("[contenteditable], [tabindex]").forEach((n) => { n.removeAttribute("tabindex"); });
 }
 
-/** One heading per block: a section heading that only repeats the caption of the
- *  table right below it is dropped, so no heading is printed twice. */
 function dedupeHeadings(items) {
   const out = [];
   for (let i = 0; i < items.length; i++) {
@@ -219,14 +242,9 @@ function sectionsFrom(clone) {
   return out;
 }
 
-/* --- Pagination ------------------------------------------------------------ */
+/* --- Pagination with heading keep-with-next -------------------------------- */
 
-/**
- * Place flow items onto pages. A block goes on the current page if it fits and
- * starts a new page if it does not; a table is cut at a row boundary so no row
- * is ever split and every page is as full as the one before it.
- */
-function paginate(items, probe, headerHtml, runningTitle) {
+function paginate(items, probe, headerHtml, runningTitle, { blockGap = BLOCK_GAP, tableClass = "print-table" } = {}) {
   measureHtml(probe, printHeaderHtml({ title: "x", facts: [{ label: "x", value: "x" }] }));
   const headPx = probe.querySelector(".print-doc-head")?.getBoundingClientRect().height || 0;
   measureHtml(probe, printContHeadHtml("x"));
@@ -248,7 +266,6 @@ function paginate(items, probe, headerHtml, runningTitle) {
   const page = () => pages[pages.length - 1];
   const fullBudget = () => PAGE_PX - footPx - contPx;
 
-  /** Open a block up into its children so a long list or a grid can flow. */
   function splitInto(item) {
     const tmp = document.createElement("div");
     tmp.innerHTML = item.html;
@@ -261,42 +278,77 @@ function paginate(items, probe, headerHtml, runningTitle) {
       kind: "block",
       html: k.outerHTML,
       text: "",
-      heading: "",
-      pureHeading: false,
+      heading: headingText(k),
+      pureHeading: isPureHeading(k),
+      keepWithNext: isPureHeading(k),
       split: true,
       groupCaption: caption,
       groupIndex: i,
     }));
   }
 
+  function moveTrailingHeadingsToNextPage() {
+    const cur = page().items;
+    const trailing = [];
+    while (cur.length > 0 && cur[cur.length - 1].keepWithNext) {
+      trailing.unshift(cur.pop());
+    }
+    if (trailing.length === 0) return;
+    openPage(false);
+    for (const h of trailing) {
+      const hPx = measureBlock(probe, h.html) + blockGap;
+      page().items.push(h);
+      used += hPx;
+    }
+  }
+
   const queue = items.slice();
   for (let qi = 0; qi < queue.length; qi++) {
     const item = queue[qi];
     if (item.kind === "table") {
-      // Rows are not all the same height once real content is in them, so the
-      // whole table is laid out once and every row is measured.
-      const fullHtml = `<div class="print-block"><h3 class="print-block-title">${escapeHtml(item.caption)}</h3><table class="print-table">${item.theadHtml}<tbody>${item.rows.join("")}</tbody></table></div>`;
+      const footPart = item.tfootHtml || "";
+      const fullHtml = `<div class="print-block"><h3 class="print-block-title">${escapeHtml(item.caption)}</h3><table class="${tableClass}">${item.theadHtml}<tbody>${item.rows.join("")}</tbody>${footPart}</table></div>`;
       measureHtml(probe, fullHtml);
       const blockEl = probe.querySelector(".print-block");
       const rowHeights = [...probe.querySelectorAll("tbody tr")].map((tr) => tr.getBoundingClientRect().height);
-      const chrome = Math.max(0, (blockEl?.getBoundingClientRect().height || 0) - rowHeights.reduce((a, b) => a + b, 0));
+      const footH = probe.querySelector("tfoot")?.getBoundingClientRect().height || 0;
+      const chrome = Math.max(0, (blockEl?.getBoundingClientRect().height || 0) - rowHeights.reduce((a, b) => a + b, 0) - footH);
       let index = 0;
       let continued = false;
       while (index < item.rows.length) {
-        const available = budget - used - chrome - 4;
+        const remainingRows = item.rows.length - index;
+        const available = budget - used - chrome - (remainingRows === 1 ? footH : 0) - 4;
         let take = 0;
         let sum = 0;
-        while (index + take < item.rows.length && sum + rowHeights[index + take] <= available) {
-          sum += rowHeights[index + take];
-          take++;
+        while (index + take < item.rows.length) {
+          const isLast = index + take === item.rows.length - 1;
+          const extraFoot = isLast ? footH : 0;
+          if (sum + rowHeights[index + take] + extraFoot <= available) {
+            sum += rowHeights[index + take];
+            take++;
+          } else {
+            break;
+          }
         }
         if (take < 1) {
-          if (used > 0) { openPage(false); continue; }
+          if (used > 0) {
+            if (!continued) moveTrailingHeadingsToNextPage();
+            else openPage(false);
+            continue;
+          }
           take = 1;
           sum = rowHeights[index];
         }
-        page().items.push({ kind: "table", caption: item.caption, theadHtml: item.theadHtml, rows: item.rows.slice(index, index + take), continued });
-        used += chrome + sum + BLOCK_GAP;
+        const isFinalSlice = index + take >= item.rows.length;
+        page().items.push({
+          kind: "table",
+          caption: item.caption,
+          theadHtml: item.theadHtml,
+          tfootHtml: isFinalSlice ? footPart : "",
+          rows: item.rows.slice(index, index + take),
+          continued,
+        });
+        used += chrome + sum + (isFinalSlice ? footH : 0) + blockGap;
         index += take;
         continued = true;
         if (index < item.rows.length) openPage(false);
@@ -304,12 +356,9 @@ function paginate(items, probe, headerHtml, runningTitle) {
       continue;
     }
 
-    const height = measureBlock(probe, item.html) + BLOCK_GAP;
+    const height = measureBlock(probe, item.html) + blockGap;
     const remaining = budget - used;
-    // A block that does not fit the room left is opened up at its children when
-    // that still fills the page, and moved whole to the next page when the room
-    // left is too small to be worth a slice.
-    if (!item.split && height > remaining - 4 && remaining > 220) {
+    if (!item.split && !item.keepWithNext && height > remaining - 4 && remaining > 220) {
       const kids = splitInto(item);
       if (kids) { queue.splice(qi + 1, 0, ...kids); continue; }
     }
@@ -317,45 +366,69 @@ function paginate(items, probe, headerHtml, runningTitle) {
       const kids = splitInto(item);
       if (kids) { queue.splice(qi + 1, 0, ...kids); continue; }
     }
-    if (used + height > budget - 4 && used > 0) openPage(false);
+    // Never leave a heading stranded at the foot of a page: include the next
+    // non-heading item's height when placing keepWithNext headings.
+    if (item.keepWithNext) {
+      let chainH = height;
+      let j = qi + 1;
+      while (j < queue.length && queue[j].keepWithNext) {
+        chainH += measureBlock(probe, queue[j].html) + blockGap;
+        j++;
+      }
+      if (j < queue.length) {
+        const follower = queue[j];
+        if (follower.kind === "table") chainH += 72;
+        else chainH += Math.min(measureBlock(probe, follower.html) + blockGap, 180);
+      }
+      if (used > 0 && used + chainH > budget - 4) openPage(false);
+    } else if (used + height > budget - 4 && used > 0) {
+      moveTrailingHeadingsToNextPage();
+      if (used + height > budget - 4 && page().items.length > 0) openPage(false);
+    }
     page().items.push(item);
     used += height;
   }
 
-  const bodyHtml = (p, index) => {
+  // Final orphan sweep: if any page ends with heading-only items, shift them down.
+  for (let i = 0; i < pages.length - 1; i++) {
+    const cur = pages[i].items;
+    while (cur.length > 1 && cur[cur.length - 1].keepWithNext) {
+      pages[i + 1].items.unshift(cur.pop());
+    }
+  }
+
+  const bodyHtml = (p) => {
     const parts = [];
     const first = p.items[0];
-    if (first && first.groupCaption && first.groupIndex > 0) {
+    if (first && first.groupCaption && first.groupIndex > 0 && !first.keepWithNext) {
       parts.push(`<h3 class="print-cont-title">${escapeHtml(first.groupCaption)} (continued)</h3>`);
     }
     for (const it of p.items) {
       if (it.kind === "table") {
         const title = it.caption ? `<h3 class="print-block-title">${escapeHtml(it.caption)}${it.continued ? " (continued)" : ""}</h3>` : "";
-        parts.push(`<div class="print-block">${title}<table class="print-table">${it.theadHtml}<tbody>${it.rows.join("")}</tbody></table></div>`);
+        parts.push(`<div class="print-block">${title}<table class="${tableClass}">${it.theadHtml}<tbody>${it.rows.join("")}</tbody>${it.tfootHtml || ""}</table></div>`);
       } else {
-        parts.push(`<div class="print-block">${it.html}</div>`);
+        parts.push(`<div class="print-block${it.keepWithNext ? " print-block--heading" : ""}">${it.html}</div>`);
       }
     }
     return parts.join("");
   };
 
-  // Measured estimate, then measured fact: a page that still overflows gives its
-  // last row, or its last block, to the page after it until nothing sits on the
-  // trim edge. This is what guarantees no content is ever clipped.
   const headHtmlFor = (i) => (i === 0 ? headerHtml : printContHeadHtml(runningTitle));
   for (let pass = 0; pass < 4; pass++) {
     let changed = false;
     for (let i = 0; i < pages.length; i++) {
       const p = pages[i];
       if (p.items.length === 0) continue;
-      let body = measureHtml(probe, headHtmlFor(i) + bodyHtml(p, i));
+      let body = measureHtml(probe, headHtmlFor(i) + bodyHtml(p));
       let guard = 0;
       while (body.scrollHeight - body.clientHeight > 1 && guard++ < 80) {
         const last = p.items[p.items.length - 1];
         let moved = null;
         if (last.kind === "table" && last.rows.length > 1) {
-          moved = { ...last, rows: last.rows.slice(-1), continued: true };
+          moved = { ...last, rows: last.rows.slice(-1), continued: true, tfootHtml: last.tfootHtml };
           last.rows = last.rows.slice(0, -1);
+          last.tfootHtml = "";
         } else if (p.items.length > 1) {
           moved = p.items.pop();
         } else {
@@ -363,30 +436,29 @@ function paginate(items, probe, headerHtml, runningTitle) {
         }
         if (!pages[i + 1]) pages.push({ items: [] });
         pages[i + 1].items.unshift(moved);
+        // Never strand a heading behind the item we just bumped.
+        while (p.items.length > 1 && p.items[p.items.length - 1].keepWithNext) {
+          pages[i + 1].items.unshift(p.items.pop());
+        }
         changed = true;
-        body = measureHtml(probe, headHtmlFor(i) + bodyHtml(p, i));
+        body = measureHtml(probe, headHtmlFor(i) + bodyHtml(p));
       }
     }
     if (!changed) break;
   }
 
+  const nonEmpty = pages.filter((p) => p.items.length > 0);
   const render = (p, index, total) => printPageHtml({
     head: index === 0 ? headerHtml : printContHeadHtml(runningTitle),
-    body: bodyHtml(p, index),
+    body: bodyHtml(p),
     runningTitle,
     index,
     total,
   });
 
-  return { pages, render, bodyHtml };
+  return { pages: nonEmpty, render, bodyHtml };
 }
 
-/**
- * The probe lays content out at page width; the mounted document lays it out for
- * real. This reads the real pages and hands the last row (or the last block) of
- * any page that overflows to the page after it, then re-renders, until nothing
- * sits on the trim edge. Measured estimate first, measured fact second.
- */
 function fitMountedPages(host, model) {
   const { pages, render } = model;
   const drawAll = () => {
@@ -404,9 +476,6 @@ function fitMountedPages(host, model) {
       const last = page.items[page.items.length - 1];
       let carried = null;
       if (last.kind === "table" && last.rows.length > 1) {
-        // Move as many trailing rows as the overflow actually needs, so a page
-        // gives up a row or two rather than shedding them one at a time into a
-        // column of one-row tables.
         const rendered = [...sections[i].querySelectorAll(".print-block tbody tr")];
         const heightOf = (fromEnd) => {
           const el = rendered[rendered.length - 1 - fromEnd];
@@ -420,14 +489,17 @@ function fitMountedPages(host, model) {
           take++;
         }
         if (take > 0) {
-          carried = { ...last, rows: last.rows.slice(-take), continued: true };
+          carried = { ...last, rows: last.rows.slice(-take), continued: true, tfootHtml: last.tfootHtml };
           last.rows = last.rows.slice(0, -take);
+          last.tfootHtml = "";
         }
       } else if (page.items.length > 1) {
-        carried = page.items.pop();
+        const bundle = [page.items.pop()];
+        while (page.items.length > 1 && page.items[page.items.length - 1].keepWithNext) {
+          bundle.unshift(page.items.pop());
+        }
+        carried = bundle;
       } else if (last.kind === "block") {
-        // One block alone on a page and still too tall: open it up and let its
-        // children flow, the same way an oversized block is handled on the way in.
         const tmp = document.createElement("div");
         tmp.innerHTML = last.html;
         let holder = tmp;
@@ -435,11 +507,13 @@ function fitMountedPages(host, model) {
         const kids = [...holder.children];
         if (kids.length > 1) {
           page.items = [{
-            kind: "block", html: kids[0].outerHTML, text: "", heading: "", pureHeading: false,
+            kind: "block", html: kids[0].outerHTML, text: "", heading: headingText(kids[0]),
+            pureHeading: isPureHeading(kids[0]), keepWithNext: isPureHeading(kids[0]),
             split: true, groupCaption: last.groupCaption || "", groupIndex: 0,
           }];
           carried = kids.slice(1).map((k, idx) => ({
-            kind: "block", html: k.outerHTML, text: "", heading: "", pureHeading: false,
+            kind: "block", html: k.outerHTML, text: "", heading: headingText(k),
+            pureHeading: isPureHeading(k), keepWithNext: isPureHeading(k),
             split: true, groupCaption: last.groupCaption || "", groupIndex: idx + 1,
           }));
         }
@@ -451,8 +525,6 @@ function fitMountedPages(host, model) {
     for (const [i, carried] of moves) {
       if (!pages[i + 1]) { pages.push({ items: [] }); added = true; }
       const list = Array.isArray(carried) ? carried : [carried];
-      // Rows of the table that already continues on the next page join it,
-      // instead of starting a second one-row table with the same caption.
       const head = pages[i + 1].items[0];
       if (!Array.isArray(carried) && carried.kind === "table" && head && head.kind === "table"
         && head.caption === carried.caption && head.continued) {
@@ -474,7 +546,67 @@ function fitMountedPages(host, model) {
   }
 }
 
-/* --- Building the document for the tab in front of the reader -------------- */
+/* --- Print lifecycle & re-entrancy ----------------------------------------- */
+
+let liveDoc = null;
+let fallbackTimer = 0;
+let handlersInstalled = false;
+let cleanupArmed = false;
+
+function disarmPostPrintListeners() {
+  if (!cleanupArmed) return;
+  cleanupArmed = false;
+  window.removeEventListener("pointerdown", clearPrintDocument, true);
+  window.removeEventListener("keydown", onEscapeAfterPrint, true);
+}
+
+function onEscapeAfterPrint(event) {
+  if (event?.key === "Escape") clearPrintDocument();
+}
+
+export function clearPrintDocument() {
+  if (fallbackTimer) {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = 0;
+  }
+  disarmPostPrintListeners();
+  if (liveDoc) {
+    liveDoc.remove();
+    liveDoc = null;
+  }
+  if (typeof document !== "undefined") {
+    document.querySelectorAll(".print-doc-live").forEach((el) => el.remove());
+    document.body?.classList.remove("has-print-doc");
+  }
+}
+
+function armPostPrintCleanup() {
+  if (fallbackTimer) clearTimeout(fallbackTimer);
+  fallbackTimer = window.setTimeout(() => {
+    clearPrintDocument();
+  }, CLEAR_FALLBACK_MS);
+  if (!cleanupArmed) {
+    cleanupArmed = true;
+    window.addEventListener("pointerdown", clearPrintDocument, true);
+    window.addEventListener("keydown", onEscapeAfterPrint, true);
+  }
+}
+
+function beginPrint(host) {
+  clearPrintDocument();
+  if (!host) return false;
+  liveDoc = host;
+  if (!host.isConnected) document.body.appendChild(host);
+  document.body.classList.add("has-print-doc");
+  try {
+    window.print();
+  } finally {
+    armPostPrintCleanup();
+  }
+  return true;
+}
+
+/* --- Route helpers --------------------------------------------------------- */
 
 function viewTitle(root = null) {
   const main = root || document.getElementById("main-content");
@@ -483,11 +615,17 @@ function viewTitle(root = null) {
   return text || (document.title || "USARD Placement Tracker").split("|")[0].trim();
 }
 
-/**
- * What is in front of the reader: an open sheet if there is one (a company or a
- * student drill-down), otherwise the page itself. A drill-down printed as the
- * page behind it would be the wrong document entirely.
- */
+function currentRouteKind() {
+  const p = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (p === "/print") return "print";
+  if (p === "/students") return "students";
+  if (p === "/companies") return "companies";
+  if (p === "/timeline") return "timeline";
+  if (p === "/about") return "about";
+  if (p === "/") return "overview";
+  return "other";
+}
+
 function printSource() {
   const surface = document.querySelector(".dialog-backdrop .dialog-surface");
   if (surface && !surface.querySelector(".print-sheet")) {
@@ -515,12 +653,6 @@ export function collectPrintSections() {
   return sectionsFrom(clone).map(({ id, label }) => ({ id, label }));
 }
 
-let liveDoc = null;
-
-/**
- * Build the document from the live view. Returns the mounted host element; the
- * caller decides when to print and the host is removed on afterprint.
- */
 export function buildPrintDocument({ include = null } = {}) {
   const source = printSource();
   if (!source) return null;
@@ -550,8 +682,6 @@ export function buildPrintDocument({ include = null } = {}) {
     const model = paginate(items, probe, headerHtml, runningTitle);
 
     const host = document.createElement("div");
-    // Laid out off to the side first, because a page can only be measured once
-    // it is in the document, and it must not appear while it is being measured.
     host.className = "print-doc print-doc-live is-measuring";
     document.body.appendChild(host);
     document.body.classList.add("has-print-doc");
@@ -563,32 +693,423 @@ export function buildPrintDocument({ include = null } = {}) {
   }
 }
 
-export function clearPrintDocument() {
-  if (liveDoc) {
-    liveDoc.remove();
-    liveDoc = null;
-  }
-  document.body.classList.remove("has-print-doc");
-}
-
 export function printCurrentView({ include = null } = {}) {
   clearPrintDocument();
-  liveDoc = buildPrintDocument({ include });
-  if (!liveDoc) return false;
-  window.print();
-  return true;
+  const host = buildPrintDocument({ include });
+  return beginPrint(host);
 }
 
-/* --- The print sheet: what goes on the paper ------------------------------- */
+/* --- Overview Layout B: 3 A4 pages ----------------------------------------- */
 
-function printSheetContent(sections) {
+function overviewKpiCell(label, value, note) {
+  return `<div class="print-ov-kpi"><span class="print-ov-kpi-label">${escapeHtml(label)}</span><strong class="print-ov-kpi-val num">${escapeHtml(value)}</strong><span class="print-ov-kpi-note">${escapeHtml(note)}</span></div>`;
+}
+
+function cleanChartHtml(html) {
+  return stripLoading(html)
+    .replace(/<button[^>]*data-chart-toggle[^>]*>[\s\S]*?<\/button>/g, "")
+    .replace(/<div data-chart-view="table" hidden>[\s\S]*?<\/div>\s*(?=<figcaption)/g, "");
+}
+
+export async function buildOverviewDocument({ batch = null, branch = null } = {}) {
+  const defaults = { batch: readState(window.location.search).batch };
+  const state = readState(window.location.search, defaults);
+  const useBatch = batch === null ? state.batch : batch;
+  const useBranch = branch === null ? state.branch : branch;
+  const params = { batch: useBatch, branch: useBranch };
+
+  const [stats, batchesRes, breakdown, companiesRes, logoManifest] = await Promise.all([
+    getJson("/api/stats", params),
+    getJson("/api/batches", { branch: useBranch }),
+    getJson("/api/breakdown", params),
+    getJson("/api/companies", { batch: useBatch, limit: 24, sort: "offers_count", dir: "desc" }),
+    loadLogoManifest().catch(() => getLogoManifestSync() || {}),
+  ]);
+
+  const filters = printRangeLabel({ batch: useBatch, branch: useBranch });
+  const generated = formatDate(new Date().toISOString().slice(0, 10)) || "—";
+  const updated = formatDateTimeAsDate(stats.last_updated) || "not loaded";
+  const runningTitle = `USARD Placement Tracker — Overview · ${filters}`;
+  const batchCount = (batchesRes.items || []).filter((i) => i.batch !== null).length;
+  const totalOffers = Math.max(Number(stats.total_offers || 0), 1);
+
+  const headerHtml = printHeaderHtml({
+    title: "USARD Placement Tracker — Overview",
+    facts: [
+      { label: "Filters", value: filters },
+      { label: "Generated", value: generated },
+      { label: "Data last updated", value: updated },
+      { label: "Placement share", value: stats.placement_share_available ? `${formatPercent(stats.placement_share_percentage)} of ${formatNumber(stats.roster_size)}` : "n/a" },
+    ],
+  });
+
+  // Page 1: 6 headline figures + packages summary + full top-24 company ranking with logos
+  const shareNote = stats.placement_share_available
+    ? `of ${formatNumber(stats.roster_size)}`
+    : useBranch ? "branch only" : "no roster";
+  const kpiBand = `<div class="print-ov-kpis">
+    ${overviewKpiCell("Offers", formatNumber(stats.total_offers), "placement rows")}
+    ${overviewKpiCell("Students placed", formatNumber(stats.total_placed_students), "distinct people")}
+    ${overviewKpiCell("Companies", formatNumber(stats.total_companies), "recruiters")}
+    ${overviewKpiCell("Batches covered", formatNumber(batchCount), "recorded")}
+    ${overviewKpiCell("Multiple offers", formatNumber(stats.students_with_multiple_offers), "2+ offers")}
+    ${overviewKpiCell("Placement share", stats.placement_share_available ? formatPercent(stats.placement_share_percentage) : "n/a", shareNote)}
+  </div>`;
+
+  const officialAvg = officialAveragePackage(useBatch, useBranch);
+  const pkgCount = stats.verified_compensation_count || 0;
+  const avgVal = officialAvg ? officialAvg.value : stats.average_package;
+  const pkgBand = `<div class="print-ov-pkgs">
+    ${overviewKpiCell("Average package", formatLpa(avgVal) ?? "—", officialAvg ? "official report" : "midpoint mean")}
+    ${overviewKpiCell("Median package", formatLpa(stats.median_package) ?? "—", `${pkgCount} verified`)}
+    ${overviewKpiCell("Highest package", formatLpa(stats.highest_package) ?? "—", "upper bound")}
+    ${overviewKpiCell("Lowest package", formatLpa(stats.lowest_package) ?? "—", "lower bound")}
+  </div>`;
+
+  const rankRows = (companiesRes.items || []).slice(0, 24).map((c, idx) => {
+    const sharePct = `${((Number(c.offers_count || 0) * 100) / totalOffers).toFixed(1)}%`;
+    const logo = stripLoading(companyLogoHtml(c.company, logoManifest, 28));
+    return `<tr>
+      <td class="col-num">${idx + 1}</td>
+      <td><div class="print-company-cell">${logo}<span class="print-company-name">${escapeHtml(c.company)}</span></div></td>
+      <td class="col-num">${c.offers_count}</td>
+      <td class="col-num">${c.students_count}</td>
+      <td class="col-num">${sharePct}</td>
+      <td class="col-num">${escapeHtml(formatDate(c.latest_post_date) || "—")}</td>
+    </tr>`;
+  }).join("");
+
+  const rankTitle = companiesRes.total > 24
+    ? `Company ranking (top 24 of ${companiesRes.total})`
+    : `Company ranking (${(companiesRes.items || []).length})`;
+  const page1Body = `
+    <div class="print-block">${kpiBand}</div>
+    <div class="print-block">${pkgBand}</div>
+    <div class="print-block print-ov-rank-block">
+      <h3 class="print-block-title">${escapeHtml(rankTitle)}</h3>
+      <table class="print-table print-ov-rank">
+        <thead><tr>
+          <th class="col-rank-num col-num">#</th>
+          <th>Company</th>
+          <th class="col-rank-offers col-num">Offers</th>
+          <th class="col-rank-stu col-num">Students</th>
+          <th class="col-rank-share col-num">Share</th>
+          <th class="col-rank-date col-num">Latest post</th>
+        </tr></thead>
+        <tbody>${rankRows || '<tr><td colspan="6" class="muted">No companies recorded.</td></tr>'}</tbody>
+      </table>
+    </div>`;
+
+  // Page 2: Two matrices side by side + Offers by batch + Branch mix donut + Roles/Pay/Repeat charts
+  const charts = stats.charts || {};
+  const matrixStudents = renderMatrixTable({
+    items: breakdown.items || [],
+    batchTotals: breakdown.batch_totals,
+    branchTotals: breakdown.branch_totals,
+    mode: "students",
+    caption: "Distinct students placed by branch and batch",
+    state: { batch: useBatch, branch: useBranch },
+  });
+  const matrixOffers = renderMatrixTable({
+    items: breakdown.items || [],
+    batchTotals: breakdown.batch_totals,
+    branchTotals: breakdown.branch_totals,
+    mode: "offers",
+    caption: "Offers by branch and batch",
+    state: { batch: useBatch, branch: useBranch },
+  });
+  const batchesTbl = batchesTableHtml(batchesRes.items || [], { batch: useBatch, branch: useBranch });
+
+  const page2Body = `
+    <div class="print-block print-ov-pair">
+      <div><h3 class="print-block-title">Students placed by branch &amp; batch</h3>${matrixStudents.replace(/<a [^>]*>/g, "").replace(/<\/a>/g, "")}</div>
+      <div><h3 class="print-block-title">Offers by branch &amp; batch</h3>${matrixOffers.replace(/<a [^>]*>/g, "").replace(/<\/a>/g, "")}</div>
+    </div>
+    <div class="print-block print-ov-batches">
+      <h3 class="print-block-title">Offers by batch</h3>
+      ${batchesTbl.replace(/<a [^>]*>/g, "").replace(/<\/a>/g, "")}
+    </div>
+    <div class="print-block print-ov-charts-2">
+      <div class="print-ov-chart">${cleanChartHtml(renderBranchMixChart(charts.branch_mix || []))}</div>
+      <div class="print-ov-chart">${cleanChartHtml(renderRolesChart(charts.roles || []))}</div>
+    </div>
+    <div class="print-block print-ov-charts-2">
+      <div class="print-ov-chart">${cleanChartHtml(renderPayChart(charts.pay || []))}</div>
+      <div class="print-ov-chart">${cleanChartHtml(renderRepeatRecruitersChart(charts.repeat_recruiters || []))}</div>
+    </div>`;
+
+  // Page 3: Placement percentage grid + Offers over time line chart + Recent offers table
+  const matrixPercent = renderMatrixTable({
+    items: breakdown.items || [],
+    batchTotals: breakdown.batch_totals,
+    branchTotals: breakdown.branch_totals,
+    mode: "percent",
+    caption: "Placement percentage by branch and batch",
+    state: { batch: useBatch, branch: useBranch },
+  });
+  const recentRows = recentOffersTableHtml(stats.recent_placements || [])
+    .replace(/<button[^>]*>/g, "<span>")
+    .replace(/<\/button>/g, "</span>");
+
+  const page3Body = `
+    <div class="print-block print-ov-pct">
+      <h3 class="print-block-title">Placement percentage grid</h3>
+      ${matrixPercent.replace(/<a [^>]*>/g, "").replace(/<\/a>/g, "")}
+    </div>
+    <div class="print-block print-ov-chart print-ov-line">
+      ${cleanChartHtml(renderOverTimeChart(charts.over_time || []))}
+    </div>
+    <div class="print-block print-ov-recent">
+      <h3 class="print-block-title">Recent offers</h3>
+      ${recentRows}
+    </div>`;
+
+  const host = document.createElement("div");
+  host.className = "print-doc print-doc-live print-doc-overview";
+  host.innerHTML = `<div class="print-pages">${[
+    printPageHtml({ head: headerHtml, body: page1Body, runningTitle, index: 0, total: 3, pageClass: "print-page--ov1" }),
+    printPageHtml({ head: printContHeadHtml(runningTitle), body: page2Body, runningTitle, index: 1, total: 3, pageClass: "print-page--ov2" }),
+    printPageHtml({ head: printContHeadHtml(runningTitle), body: page3Body, runningTitle, index: 2, total: 3, pageClass: "print-page--ov3" }),
+  ].join("")}</div>`;
+  host.querySelectorAll("table").forEach((t) => t.classList.add("print-table"));
+  return host;
+}
+
+/* --- Full-range builders for Companies & Timeline -------------------------- */
+
+async function fetchAllCompaniesForRange({ batch = "" } = {}) {
+  const first = await getJson("/api/companies", { batch, limit: 100, offset: 0, sort: "offers_count", dir: "desc" });
+  const total = Number(first.total || 0);
+  const all = [...(first.items || [])];
+  const offsets = [];
+  for (let offset = 100; offset < total && offset < 2000; offset += 100) offsets.push(offset);
+  if (offsets.length > 0) {
+    const rest = await Promise.all(
+      offsets.map((offset) => getJson("/api/companies", { batch, limit: 100, offset, sort: "offers_count", dir: "desc" }))
+    );
+    for (const p of rest) all.push(...(p.items || []));
+  }
+  return { items: all, total };
+}
+
+export async function buildCompaniesDocument({ batch = "", branch = "", include = null } = {}) {
+  const [coRes, breakdown, logoManifest] = await Promise.all([
+    fetchAllCompaniesForRange({ batch }),
+    getJson("/api/breakdown", { batch, branch }),
+    loadLogoManifest().catch(() => getLogoManifestSync() || {}),
+  ]);
+  const companies = coRes.items || [];
+  const filters = printRangeLabel({ batch, branch });
+  const wantCompanies = !include || include.has("companies");
+  const wantMatrix = !include || include.has("matrix");
+
+  const items = [];
+  if (wantCompanies) {
+    const rows = companies.map((c) => `<tr>
+      <td><div class="print-company-cell">${stripLoading(companyLogoHtml(c.company, logoManifest, 28))}<span class="print-company-name">${escapeHtml(c.company)}</span></div></td>
+      <td class="col-num">${c.offers_count}</td>
+      <td class="col-num">${c.students_count}</td>
+      <td>${escapeHtml((c.roles || []).join(", ") || "—")}</td>
+      <td>${escapeHtml((c.batches || []).join(", ") || "—")}</td>
+      <td class="col-num">${escapeHtml(formatDate(c.latest_post_date) || "—")}</td>
+    </tr>`);
+    items.push({
+      kind: "table",
+      caption: `Companies (${companies.length})`,
+      theadHtml: `<thead><tr><th>Company</th><th class="col-rank-offers col-num">Offers</th><th class="col-rank-stu col-num">Students</th><th>Roles</th><th>Batches</th><th class="col-rank-date col-num">Latest post</th></tr></thead>`,
+      tfootHtml: "",
+      rows,
+      text: "Companies",
+    });
+  }
+  if (wantMatrix) {
+    const matHtml = renderMatrixTable({
+      items: breakdown.items || [],
+      batchTotals: breakdown.batch_totals,
+      branchTotals: breakdown.branch_totals,
+      mode: "students",
+      caption: "Branch by batch (students placed)",
+      state: { batch, branch },
+    }).replace(/<a [^>]*>/g, "").replace(/<\/a>/g, "");
+    const tmp = document.createElement("div");
+    tmp.innerHTML = matHtml;
+    const tbl = tmp.querySelector("table");
+    if (tbl) {
+      tbl.classList.add("print-table");
+      items.push(tableItem(tmp, tbl, "Branch by batch (students placed)"));
+    }
+  }
+  if (items.length === 0) return null;
+
+  const probe = createPrintProbe();
+  document.body.appendChild(probe);
+  try {
+    const headerHtml = printHeaderHtml({
+      title: "USARD Placement Tracker — Companies",
+      facts: [
+        { label: "Filters", value: filters },
+        { label: "Companies", value: companies.length },
+        { label: "Generated", value: formatDate(new Date().toISOString().slice(0, 10)) },
+      ],
+    });
+    const runningTitle = `USARD Placement Tracker — Companies · ${filters}`;
+    const model = paginate(items, probe, headerHtml, runningTitle, { tableClass: "print-table print-co-full" });
+    const host = document.createElement("div");
+    host.className = "print-doc print-doc-live print-doc-companies is-measuring";
+    document.body.appendChild(host);
+    document.body.classList.add("has-print-doc");
+    fitMountedPages(host, model);
+    host.classList.remove("is-measuring");
+    return host;
+  } finally {
+    probe.remove();
+  }
+}
+
+function timelinePeriodOf(isoDate) {
+  const raw = String(isoDate || "");
+  return { year: raw.slice(0, 4), month: MONTH_NAMES[Number(raw.slice(5, 7)) - 1] || "" };
+}
+
+export async function buildTimelineDocument({ batch = "", branch = "" } = {}) {
+  const data = await getJson("/api/timeline", { batch, branch });
+  const groups = data.groups || [];
+  const totals = data.totals || {};
+  const filters = printRangeLabel({ batch, branch });
+  const items = [];
+
+  if (groups.length === 0) {
+    items.push({ kind: "block", html: `<p class="muted">No placements match these filters.</p>`, text: "Empty", keepWithNext: false });
+  } else {
+    let currentYear = null;
+    let currentMonth = null;
+    for (const group of groups) {
+      const { year, month } = timelinePeriodOf(group.date);
+      if (year !== currentYear) {
+        currentYear = year;
+        currentMonth = null;
+        items.push({
+          kind: "block",
+          html: `<h2 class="tl-print-year num">${escapeHtml(year)}</h2>`,
+          text: year,
+          heading: year,
+          pureHeading: true,
+          keepWithNext: true,
+          groupCaption: year,
+        });
+      }
+      if (month !== currentMonth) {
+        currentMonth = month;
+        items.push({
+          kind: "block",
+          html: `<h3 class="tl-print-month">${escapeHtml(month)}</h3>`,
+          text: month,
+          heading: month,
+          pureHeading: true,
+          keepWithNext: true,
+          groupCaption: `${month} ${year}`,
+        });
+      }
+      const dt = formatDate(group.date, group.is_approximate);
+      const drives = (group.drives || []).map((d) => {
+        const branches = (d.branches || []).length ? ` · ${d.branches.map(escapeHtml).join(", ")}` : "";
+        const names = (d.students || []).map((s) => escapeHtml(s.name)).join(", ");
+        const stuLabel = d.students_count === 1 ? "student" : "students";
+        return `<li class="tl-print-drive"><span class="tl-print-drive-head"><strong>${escapeHtml(d.company)}</strong> · ${d.students_count} ${stuLabel}${branches}</span> — <span class="tl-print-names">${names}</span></li>`;
+      }).join("");
+      items.push({
+        kind: "block",
+        html: `<div class="tl-print-date-group"><div class="tl-print-date num">${escapeHtml(dt)}</div><ul class="tl-print-drives">${drives}</ul></div>`,
+        text: dt,
+        heading: "",
+        pureHeading: false,
+        keepWithNext: false,
+        groupCaption: `${month} ${year}`,
+      });
+    }
+  }
+
+  const probe = createPrintProbe();
+  document.body.appendChild(probe);
+  try {
+    const headerHtml = printHeaderHtml({
+      title: "USARD Placement Tracker — Timeline",
+      facts: [
+        { label: "Filters", value: filters },
+        { label: "Summary", value: `${formatNumber(totals.companies || 0)} companies · ${formatNumber(totals.offers || 0)} offers · ${formatNumber(totals.students || 0)} students` },
+        { label: "Generated", value: formatDate(new Date().toISOString().slice(0, 10)) },
+      ],
+    });
+    const runningTitle = `USARD Placement Tracker — Timeline · ${filters}`;
+    const model = paginate(items, probe, headerHtml, runningTitle, { blockGap: 5 });
+    const host = document.createElement("div");
+    host.className = "print-doc print-doc-live print-doc-timeline is-measuring";
+    document.body.appendChild(host);
+    document.body.classList.add("has-print-doc");
+    fitMountedPages(host, model);
+    host.classList.remove("is-measuring");
+    return host;
+  } finally {
+    probe.remove();
+  }
+}
+
+/* --- Placed students full-range helper ------------------------------------- */
+
+function isPlacedSheetRoute() {
+  return window.location.pathname.replace(/\/+$/, "") === "/print";
+}
+
+async function buildPlacedSheetDocument(rangeOverride = null) {
+  const { renderPrint } = await import("../pages/print.js");
+  const tmp = document.createElement("div");
+  tmp.className = "print-staging";
+  document.body.appendChild(tmp);
+  try {
+    renderPrint(tmp, rangeOverride);
+    const started = Date.now();
+    while (!tmp.querySelector(".print-page") && Date.now() - started < 15000) {
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    const pages = tmp.querySelector(".print-pages");
+    if (!pages) return null;
+    const host = document.createElement("div");
+    host.className = "print-doc print-doc-live";
+    host.innerHTML = pages.innerHTML;
+    return host;
+  } finally {
+    tmp.remove();
+  }
+}
+
+/* --- The print sheet dialog ------------------------------------------------ */
+
+function printSheetContent(sections, { showRange = false, batches = [], branches = [], initialBatch = "", initialBranch = "" } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "print-sheet";
+  const rangeHtml = showRange
+    ? `<div class="print-sheet-range">
+        <label class="field"><span class="field-label">Batch</span>
+          <select class="input" data-print-batch>
+            <option value="">All batches</option>
+            ${batches.map((b) => `<option value="${escapeHtml(b)}"${b === initialBatch ? " selected" : ""}>${escapeHtml(b)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="field"><span class="field-label">Branch</span>
+          <select class="input" data-print-branch>
+            <option value="">All branches</option>
+            ${branches.map((br) => `<option value="${escapeHtml(br)}"${br === initialBranch ? " selected" : ""}>${escapeHtml(br)}</option>`).join("")}
+          </select>
+        </label>
+      </div>`
+    : "";
   const rows = sections.map((s) => `<li><label class="print-sheet-row"><input type="checkbox" data-print-section="${s.id}" checked><span class="print-sheet-label">${escapeHtml(s.label)}</span></label></li>`).join("");
+  const listHtml = sections.length > 0 ? `<ul class="print-sheet-list">${rows}</ul>` : "";
   wrap.innerHTML = `
-    <p class="print-sheet-lead">Everything on this page is on the paper. Untick anything you do not want.</p>
+    <p class="print-sheet-lead">${showRange ? "Choose the range and sections to include on paper." : "Everything on this page is on the paper. Untick anything you do not want."}</p>
+    ${rangeHtml}
     <p class="print-sheet-count" data-print-count></p>
-    <ul class="print-sheet-list">${rows}</ul>
+    ${listHtml}
     <div class="print-sheet-actions">
       <button type="button" class="btn" data-dialog-close>Cancel</button>
       <button type="button" class="btn btn-primary" data-print-go>Print</button>
@@ -598,72 +1119,92 @@ function printSheetContent(sections) {
 
 /* --- The one print control ------------------------------------------------ */
 
-function isPlacedSheetRoute() {
-  return window.location.pathname.replace(/\/+$/, "") === "/print";
-}
-
-function isStudentsRoute() {
-  return /^\/students\/?$/.test(window.location.pathname);
-}
-
-/**
- * The students tab is the placed-students list, so its print is the full sheet:
- * every matching student, not the twenty-five rows on the screen. That document
- * already exists and was signed off, so it is built here rather than rebuilt.
- */
-async function buildPlacedSheetDocument() {
-  const { renderPrint } = await import("../pages/print.js");
-  const tmp = document.createElement("div");
-  tmp.className = "print-staging";
-  document.body.appendChild(tmp);
-  renderPrint(tmp);
-  const started = Date.now();
-  while (!tmp.querySelector(".print-page") && Date.now() - started < 15000) {
-    await new Promise((r) => setTimeout(r, 60));
-  }
-  const pages = tmp.querySelector(".print-pages");
-  if (!pages) return null;
-  const pagesHtml = pages.innerHTML;
-  tmp.remove();
-  const host = document.createElement("div");
-  host.className = "print-doc print-doc-live";
-  host.innerHTML = pagesHtml;
-  return host;
-}
-
-function mountAndPrint(host) {
-  if (!host) return false;
-  liveDoc = host;
-  document.body.appendChild(host);
-  document.body.classList.add("has-print-doc");
-  window.print();
-  return true;
-}
-
 export async function printTab(triggerEl = null) {
-  if (liveDoc) return;
-  // The placed-students page is already the document; printing it prints it.
+  clearPrintDocument();
+
   if (isPlacedSheetRoute()) {
-    window.print();
-    return;
+    try {
+      window.print();
+    } finally {
+      armPostPrintCleanup();
+    }
+    return true;
   }
-  if (isStudentsRoute()) {
-    clearPrintDocument();
-    mountAndPrint(await buildPlacedSheetDocument());
-    return;
-  }
-  // An open sheet is already one subject; it prints itself, with no chooser.
+
+  // An open student or company dialog prints itself directly.
   const openSheet = document.querySelector(".dialog-backdrop .dialog-surface");
   if (openSheet && !openSheet.querySelector(".print-sheet")) {
-    printCurrentView();
-    return;
+    return printCurrentView();
   }
+
+  const route = currentRouteKind();
+  if (route === "overview") {
+    return beginPrint(await buildOverviewDocument());
+  }
+
+  if (route === "students" || route === "companies" || route === "timeline") {
+    const meta = peekGet("/api/meta") || await getJson("/api/meta").catch(() => ({ batches: [], branches: [] }));
+    const sections = route === "students"
+      ? [{ id: "placed", label: "All matching placed students" }]
+      : route === "companies"
+        ? [{ id: "companies", label: "Companies table (with logos)" }, { id: "matrix", label: "Branch by batch (students placed)" }]
+        : [{ id: "timeline", label: "Placement timeline (grouped by year & month)" }];
+    const content = printSheetContent(sections, {
+      showRange: true,
+      batches: meta.batches || [],
+      branches: meta.branches || [],
+      initialBatch: "",
+      initialBranch: "",
+    });
+    const countEl = content.querySelector("[data-print-count]");
+    const boxes = () => [...content.querySelectorAll("[data-print-section]")];
+    const batchSel = content.querySelector("[data-print-batch]");
+    const branchSel = content.querySelector("[data-print-branch]");
+    const warmRange = () => {
+      const batch = batchSel.value;
+      const branch = branchSel.value;
+      if (route === "students") prefetchGet("/api/students", { batch, branch, sort: "name", dir: "asc", limit: 100, offset: 0 });
+      else if (route === "companies") {
+        prefetchGet("/api/companies", { batch, limit: 100, offset: 0, sort: "offers_count", dir: "desc" });
+        prefetchGet("/api/breakdown", { batch, branch });
+      } else prefetchGet("/api/timeline", { batch, branch });
+    };
+    const syncCount = () => {
+      const on = boxes().filter((i) => i.checked).length;
+      const range = printRangeLabel({ batch: batchSel.value, branch: branchSel.value });
+      countEl.textContent = `${range} · ${on === sections.length ? `All ${sections.length} group${sections.length === 1 ? "" : "s"}` : `${on} of ${sections.length} groups`} will print.`;
+      content.querySelector("[data-print-go]").disabled = on === 0;
+    };
+    boxes().forEach((b) => b.addEventListener("change", syncCount));
+    batchSel.addEventListener("change", () => { syncCount(); warmRange(); });
+    branchSel.addEventListener("change", () => { syncCount(); warmRange(); });
+    syncCount();
+    warmRange();
+
+    const dlg = openDialog({ title: "Print", contentEl: content, triggerEl });
+    content.querySelector("[data-print-go]").addEventListener("click", async () => {
+      const batch = batchSel.value;
+      const branch = branchSel.value;
+      const picked = new Set(boxes().filter((i) => i.checked).map((i) => i.dataset.printSection));
+      if (picked.size === 0) return;
+      dlg.close();
+      // Build and print directly inside the click handler (no setTimeout).
+      if (route === "students") {
+        beginPrint(await buildPlacedSheetDocument({ batch, branch, q: "", company: "", offer_type: "", multi_only: false }));
+      } else if (route === "companies") {
+        beginPrint(await buildCompaniesDocument({ batch, branch, include: picked }));
+      } else {
+        beginPrint(await buildTimelineDocument({ batch, branch }));
+      }
+    });
+    return true;
+  }
+
   const sections = collectPrintSections();
   if (sections.length <= 1) {
-    printCurrentView();
-    return;
+    return printCurrentView();
   }
-  const content = printSheetContent(sections);
+  const content = printSheetContent(sections, { showRange: false });
   const countEl = content.querySelector("[data-print-count]");
   const boxes = () => [...content.querySelectorAll("[data-print-section]")];
   const syncCount = () => {
@@ -677,24 +1218,26 @@ export async function printTab(triggerEl = null) {
   syncCount();
   const dlg = openDialog({ title: "Print", contentEl: content, triggerEl });
   content.querySelector("[data-print-go]").addEventListener("click", () => {
-    const picked = new Set(
-      [...content.querySelectorAll("[data-print-section]")].filter((i) => i.checked).map((i) => i.dataset.printSection)
-    );
+    const picked = new Set(boxes().filter((i) => i.checked).map((i) => i.dataset.printSection));
+    if (picked.size === 0) return;
     dlg.close();
-    // Let the sheet finish closing before the print preview takes the screen.
-    setTimeout(() => {
-      if (picked.size === 0) return;
-      printCurrentView({ include: picked.size === sections.length ? null : picked });
-    }, 70);
+    printCurrentView({ include: picked.size === sections.length ? null : picked });
   });
+  return true;
 }
 
-/** Ctrl+P prints the tab too, with everything on it included. */
+/** Ctrl+P and lifecycle cleanup handlers; safe to call once at app start. */
 export function installPrintHandlers() {
+  if (handlersInstalled || typeof window === "undefined") return;
+  handlersInstalled = true;
   window.addEventListener("beforeprint", () => {
-    if (!liveDoc) buildPrintDocument();
+    if (!liveDoc && !isPlacedSheetRoute()) {
+      liveDoc = buildPrintDocument();
+    }
   });
-  window.addEventListener("afterprint", () => {
-    clearPrintDocument();
+  window.addEventListener("afterprint", clearPrintDocument);
+  window.addEventListener("focus", () => { if (liveDoc) clearPrintDocument(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && liveDoc) clearPrintDocument();
   });
 }

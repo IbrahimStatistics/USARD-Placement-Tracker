@@ -1,4 +1,4 @@
-import { del, getJson, postJson } from "../api.js";
+import { del, getJson, postJson, putJson } from "../api.js";
 import { escapeHtml } from "../format.js";
 import { openConfirmDialog } from "../components/dialog.js";
 import { showToast } from "../components/toast.js";
@@ -132,7 +132,7 @@ export function renderLogoMapView(container) {
     const company = container.querySelector("#lg-company").value.trim();
     const file = container.querySelector("#lg-file").value.trim().toLowerCase();
     try {
-      const res = await postJson("/api/admin/logo-map", { items: [{ company, file }] });
+      const res = await putJson("/api/admin/logo-map", { items: [{ company, file }] });
       form.reset();
       showToast("Mapping saved");
       if ((res.missing_files || []).includes(file)) showToast(`${file} is mapped but not uploaded yet`);

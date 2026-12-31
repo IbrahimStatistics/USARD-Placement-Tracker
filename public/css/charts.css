@@ -183,6 +183,15 @@
   color: var(--text-2);
 }
 
+.chart-donut-arc-label {
+  fill: #FFFFFF;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .chart-legend-item {
   display: inline-flex;
   align-items: center;
