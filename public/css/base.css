@@ -611,55 +611,42 @@ html.theme-transition .pill {
 }
 
 /* Append to public/css/base.css.
-   Everything here exists to make the venom switch land cleanly and to stop the
-   page fighting it for frames. Nothing changes how the site looks when the
-   effect is not running. */
+   Everything here exists to let the venom switch run at full frame rate. None of
+   it changes how the site looks when the effect is not running.
 
-/* ---- while the effect runs -------------------------------------------------
-   The effect paints a full-screen canvas over the page. Under it, two things in
-   this site are expensive and invisible: 22 backdrop blurs and two endless
-   background drifts. On a phone they are most of the dropped frames. */
+   Deliberately no universal selector: a rule on * forces a style recalculation
+   across the whole document, and doing that on the same frame the animation
+   starts is worse than the blur it removes. */
 
+/* Every blurred panel uses this token, so one value turns all 22 off at once.
+   blur(0px) is skipped by the compositor; there is no per-element rule. */
+html.theme-fx-running {
+  --blur-panel: 0px;
+}
+
+/* Two endless background drifts, 40s and 60s, invisible under the goo. */
 html.theme-fx-running .ambient-orb {
-  animation-play-state: paused !important;
+  animation-play-state: paused;
 }
 
-html.theme-fx-running *,
-html.theme-fx-running *::before,
-html.theme-fx-running *::after {
-  /* the panel colour stays, only the live blur stops */
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-/* the header is the one place the blur is doing visible work against content
-   scrolling underneath it, so it keeps a solid fill instead of a blur */
+/* The header blurs against content scrolling under it, so without the blur it
+   needs a solid fill rather than a translucent one. */
 html.theme-fx-running .site-header {
-  background: var(--page) !important;
-}
-
-/* nothing should be able to animate on its own while the effect owns the screen */
-html.theme-fx-running *,
-html.theme-fx-running *::before,
-html.theme-fx-running *::after {
-  animation-play-state: paused !important;
+  background: var(--page);
 }
 
 /* ---- the dark palette, nudged toward the goo ------------------------------
-   The effect's ink is #080809: a shade darker than the dark page. Pulling the
-   page a little closer means the goo recedes into the theme rather than
-   revealing a slightly lighter page at the end. Keep this small - it is a
-   continuity fix, not a redesign. */
+   The effect's ink is #080809, a shade darker than the dark page was. Pulling
+   the page closer means the goo recedes into the theme instead of revealing a
+   slightly lighter page at the end. Small on purpose. */
 
 [data-theme="dark"] {
   --page: #0A0C0F;
   --panel-solid: #101318;
   --panel-solid-mobile: #171A1F;
   --panel-popover: rgba(18, 21, 26, 0.95);
-  /* a touch more of the teal the goo leaves behind, so the dark page reads as
-     part of the same palette rather than a neutral one */
   --wash-a: rgba(15, 118, 110, 0.13);
 }
 
-/* The inlined first-paint colours in index.html have to match, or the first
-   frame flashes the old page colour before the stylesheet lands. */
+/* The inlined first-paint colours in index.html must match --page and the panel
+   colour, or the first frame flashes the old values. */

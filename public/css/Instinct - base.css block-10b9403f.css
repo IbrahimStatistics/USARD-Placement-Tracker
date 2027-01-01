@@ -1,0 +1,40 @@
+/* Append to public/css/base.css.
+   Everything here exists to let the venom switch run at full frame rate. None of
+   it changes how the site looks when the effect is not running.
+
+   Deliberately no universal selector: a rule on * forces a style recalculation
+   across the whole document, and doing that on the same frame the animation
+   starts is worse than the blur it removes. */
+
+/* Every blurred panel uses this token, so one value turns all 22 off at once.
+   blur(0px) is skipped by the compositor; there is no per-element rule. */
+html.theme-fx-running {
+  --blur-panel: 0px;
+}
+
+/* Two endless background drifts, 40s and 60s, invisible under the goo. */
+html.theme-fx-running .ambient-orb {
+  animation-play-state: paused;
+}
+
+/* The header blurs against content scrolling under it, so without the blur it
+   needs a solid fill rather than a translucent one. */
+html.theme-fx-running .site-header {
+  background: var(--page);
+}
+
+/* ---- the dark palette, nudged toward the goo ------------------------------
+   The effect's ink is #080809, a shade darker than the dark page was. Pulling
+   the page closer means the goo recedes into the theme instead of revealing a
+   slightly lighter page at the end. Small on purpose. */
+
+[data-theme="dark"] {
+  --page: #0A0C0F;
+  --panel-solid: #101318;
+  --panel-solid-mobile: #171A1F;
+  --panel-popover: rgba(18, 21, 26, 0.95);
+  --wash-a: rgba(15, 118, 110, 0.13);
+}
+
+/* The inlined first-paint colours in index.html must match --page and the panel
+   colour, or the first frame flashes the old values. */
